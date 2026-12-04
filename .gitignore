@@ -23,3 +23,25 @@ Thumbs.db
 *.log
 output/
 snapshots/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Tests / couverture
+.coverage
+coverage.xml
+htmlcov/
+reports/
+
+# Secrets — ne JAMAIS committer
+.env
+*.pem
+*.key
+kubeconfig*
+
+# Éditeur / OS
+.vscode/
+.DS_Store
