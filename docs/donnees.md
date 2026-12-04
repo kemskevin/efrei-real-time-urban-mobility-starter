@@ -243,7 +243,7 @@ Il s'agit d'une **estimation** à partir des indicateurs publiés, et **non d'un
 
 | Situation | Comportement du pipeline |
 |---|---|
-| Erreur réseau ou code HTTP d'erreur sur Dott | 3 tentatives avec une attente croissante (1 s, 2 s, 4 s). En cas d'échec définitif, le passage est enregistré comme `failed` et rien n'est écrit en base |
+| Erreur réseau ou code HTTP d'erreur sur Dott | 3 tentatives, avec une attente croissante entre elles (1 s, puis 2 s). En cas d'échec définitif, le passage est enregistré comme `failed` et rien n'est écrit en base |
 | Réponse qui n'est pas du JSON, ou structure inattendue | Exception `GBFSError`, traitée comme une erreur réseau |
 | Open-Meteo indisponible | Les véhicules sont **quand même** ingérés ; les champs météo sont enregistrés à `NULL` et l'incident est loggué |
 | Flux `vehicle_types` indisponible | Les véhicules sont conservés avec le type `inconnu` |
