@@ -1,0 +1,150 @@
+// Pipeline CI/CD — Real-Time Urban Mobility Intelligence
+// Version « squelette » : une seule image (backend) traverse toute la chaîne.
+// Les images frontend et ETL seront ajoutées dans la boucle IMAGES plus tard.
+
+pipeline {
+  agent any
+
+  options {
+    timestamps()
+    disableConcurrentBuilds()                         // un seul déploiement à la fois
+    buildDiscarder(logRotator(numToKeepStr: '20'))
+    timeout(time: 30, unit: 'MINUTES')
+  }
+
+  // Jenkins interroge GitHub toutes les ~2 min (la VM n'est pas joignable par webhook)
+  triggers { pollSCM('H/2 * * * *') }
+
+  environment {
+    DOCKERHUB_USER = 'TON_USER_DOCKERHUB'             // ← à remplacer
+    K8S_HOST       = '192.168.213.20'                 // vm-k8s (ou IP du VPS)
+    DEPLOY_USER    = 'deploy'
+    APP_URL        = "http://${K8S_HOST}:30800"
+  }
+
+  stages {
+
+    stage('Checkout') {
+      steps {
+        checkout scm
+        script {
+          env.GIT_SHORT = sh(returnStdout: true, script: 'git rev-parse --short HEAD').trim()
+          env.IMAGE_TAG = "${env.BUILD_NUMBER}-${env.GIT_SHORT}"   // ex. 12-a1b2c3d
+        }
+        echo "Version construite : ${env.IMAGE_TAG}"
+      }
+    }
+
+    stage('Préparation') {
+      steps {
+        sh '''
+          python3 -m venv .venv
+          . .venv/bin/activate
+          pip install -q --upgrade pip
+          pip install -q -r requirements.txt -r requirements-dev.txt \
+                         -r backend/requirements.txt -r data_pipeline/requirements.txt
+        '''
+      }
+    }
+
+    stage('Tests') {
+      steps {
+        sh '''
+          . .venv/bin/activate
+          mkdir -p reports
+          pytest --cov=backend --cov=data_pipeline --cov=starter \
+                 --cov-report=xml:coverage.xml --cov-report=term \
+                 --junitxml=reports/junit.xml
+        '''
+      }
+      post {
+        always { junit 'reports/junit.xml' }          // onglet « Test Result » dans Jenkins
+      }
+    }
+
+    stage('Analyse SonarQube') {
+      steps {
+        withSonarQubeEnv('sonarqube') {               // injecte l'URL et le token du serveur
+          sh "${tool 'sonar-scanner'}/bin/sonar-scanner -Dsonar.projectVersion=${env.IMAGE_TAG}"
+        }
+      }
+    }
+
+    stage('Quality Gate') {
+      steps {
+        timeout(time: 5, unit: 'MINUTES') {
+          // Attend le verdict envoyé par le webhook SonarQube ; échec -> pipeline arrêté
+          waitForQualityGate abortPipeline: true
+        }
+      }
+    }
+
+    stage('Build Docker') {
+      steps {
+        sh '''
+          docker build -f backend/Dockerfile \
+            --build-arg APP_VERSION=$IMAGE_TAG \
+            -t $DOCKERHUB_USER/mobility-backend:$IMAGE_TAG \
+            -t $DOCKERHUB_USER/mobility-backend:latest .
+        '''
+      }
+    }
+
+    stage('Publication Docker Hub') {
+      steps {
+        withCredentials([usernamePassword(credentialsId: 'dockerhub',
+                                          usernameVariable: 'DH_USER',
+                                          passwordVariable: 'DH_TOKEN')]) {
+          sh '''
+            echo "$DH_TOKEN" | docker login -u "$DH_USER" --password-stdin
+            docker push $DOCKERHUB_USER/mobility-backend:$IMAGE_TAG
+            docker push $DOCKERHUB_USER/mobility-backend:latest
+          '''
+        }
+      }
+    }
+
+    stage('Déploiement Kubernetes') {
+      steps {
+        // On génère les manifests finaux dans build/ (les fichiers suivis par Git restent intacts)
+        sh '''
+          rm -rf build && mkdir -p build/k8s
+          for f in k8s/*.yaml; do
+            sed -e "s#__DOCKERHUB_USER__#$DOCKERHUB_USER#g" \
+                -e "s#__IMAGE_TAG__#$IMAGE_TAG#g" "$f" > "build/k8s/$(basename "$f")"
+          done
+        '''
+        sshagent(credentials: ['k8s-deploy-ssh']) {
+          sh '''
+            SSH="ssh -o StrictHostKeyChecking=accept-new $DEPLOY_USER@$K8S_HOST"
+            $SSH 'rm -rf ~/k8s'
+            scp -o StrictHostKeyChecking=accept-new -r build/k8s $DEPLOY_USER@$K8S_HOST:~/k8s
+            $SSH 'kubectl apply -f ~/k8s/ && kubectl -n mobility rollout status deployment/backend --timeout=180s'
+          '''
+        }
+      }
+    }
+
+    stage('Vérification') {
+      steps {
+        // L'API répond ET c'est bien la version qu'on vient de construire
+        sh '''
+          curl -fsS --retry 10 --retry-delay 3 --retry-all-errors "$APP_URL/api/health" | tee health.json
+          grep -q "\\"version\\":\\"$IMAGE_TAG\\"" health.json
+        '''
+        sshagent(credentials: ['k8s-deploy-ssh']) {
+          sh 'ssh $DEPLOY_USER@$K8S_HOST "kubectl -n mobility get deploy,pods,svc -o wide"'
+        }
+      }
+    }
+  }
+
+  post {
+    always {
+      sh 'docker logout || true'
+      sh 'docker image prune -f || true'               // évite de remplir le disque de vm-ci
+    }
+    success { echo "Version ${env.IMAGE_TAG} déployée sur ${env.APP_URL}" }
+    failure { echo "Échec : la version en production n'a pas changé." }
+  }
+}
