@@ -1,0 +1,21 @@
+# Tout ce qui n'a rien à faire dans une image : plus léger, plus sûr, builds plus rapides
+.git
+.venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.coverage
+coverage.xml
+htmlcov
+reports
+tests
+docs
+k8s
+monitoring
+scripts
+data
+*.md
+.env
+.env.*
+Jenkinsfile
+sonar-project.properties
