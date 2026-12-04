@@ -16,7 +16,7 @@ pipeline {
   triggers { pollSCM('H/2 * * * *') }
 
   environment {
-    DOCKERHUB_USER = 'TON_USER_DOCKERHUB'             // ← à remplacer
+    DOCKERHUB_USER = 'drkems'             // ← à remplacer
     K8S_HOST       = '192.168.213.20'                 // vm-k8s (ou IP du VPS)
     DEPLOY_USER    = 'deploy'
     APP_URL        = "http://${K8S_HOST}:30800"
