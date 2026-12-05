@@ -1,6 +1,6 @@
 # Image de l'API FastAPI.
 # Construite depuis la RACINE du dépôt :  docker build -f backend/Dockerfile -t mobility-backend .
-FROM python:3.12-slim
+FROM python:3.14-slim
 
 # Pas de fichiers .pyc, logs affichés immédiatement (utile avec kubectl logs)
 ENV PYTHONDONTWRITEBYTECODE=1 \
