@@ -10,6 +10,7 @@ Code retour : 0 si succès, 1 si échec (utile pour un CronJob Kubernetes).
 from __future__ import annotations
 
 import logging
+import math
 import time
 from datetime import datetime, timezone
 from typing import Any, Optional
@@ -88,7 +89,7 @@ def run_pipeline(
 def _mean(series) -> Optional[float]:
     """Moyenne arrondie à 0,1 ; None si aucune valeur exploitable."""
     value = series.mean()
-    return None if value != value else round(float(value), 1)   # NaN != NaN
+    return None if math.isnan(value) else round(float(value), 1)
 
 
 def format_summary(summary: dict[str, Any]) -> str:
