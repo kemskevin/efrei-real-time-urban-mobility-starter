@@ -4,7 +4,10 @@
 source = .
 # Chemins relatifs (backend/app/main.py) : SonarQube les retrouve sans ambiguïté
 relative_files = True
+# Hors périmètre : tests, environnement virtuel, scripts d'exploration ponctuels
 omit =
     tests/*
     .venv/*
     */__pycache__/*
+    explore.py
+    scripts/*
