@@ -52,13 +52,12 @@ pipeline {
         sh '''
           . .venv/bin/activate
           mkdir -p reports
-          pytest --cov=backend --cov=data_pipeline --cov=starter \
-                 --cov-report=xml:coverage.xml --cov-report=term \
-                 --junitxml=reports/junit.xml
+          pytest --cov --cov-report=xml:coverage.xml --cov-report=term \
+                 --junitxml=reports/junit.xml        # périmètre défini dans .coveragerc
         '''
       }
       post {
-        always { junit 'reports/junit.xml' }          // onglet « Test Result » dans Jenkins
+        always { junit 'reports/junit.xml' }
       }
     }
 

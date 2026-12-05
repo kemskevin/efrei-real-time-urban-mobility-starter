@@ -1,0 +1,10 @@
+# Configuration de coverage.py (utilisée par pytest-cov)
+[run]
+# Une seule racine (le dépôt) -> chemins non ambigus dans coverage.xml
+source = .
+# Chemins relatifs (backend/app/main.py) : SonarQube les retrouve sans ambiguïté
+relative_files = True
+omit =
+    tests/*
+    .venv/*
+    */__pycache__/*
