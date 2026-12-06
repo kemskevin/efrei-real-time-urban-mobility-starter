@@ -1,38 +1,56 @@
-"""API FastAPI — version « squelette » pour valider la chaîne CI/CD.
+"""API FastAPI de supervision de la flotte Dott.
 
-Pour l'instant, seuls les health checks existent. Les endpoints métier
-(véhicules, KPI, statistiques…) arriveront à l'étape 3.4.
+Architecture en couches :
+  routers/      endpoints, validation des paramètres, codes HTTP
+  schemas.py    modèles Pydantic (réponses documentées dans Swagger)
+  repository.py seules fonctions qui parlent aux bases (SQL / CQL)
+  database.py   pool PostgreSQL et session Cassandra
 
 Lancement local :  uvicorn backend.app.main:app --reload
 Documentation   :  http://<hôte>:8000/docs
 """
 from __future__ import annotations
 
-import os
+from contextlib import asynccontextmanager
+from typing import Optional
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 
-APP_VERSION = os.getenv("APP_VERSION", "dev")
-
-app = FastAPI(
-    title="Real-Time Urban Mobility API",
-    description="API de supervision des véhicules Dott à Paris.",
-    version=APP_VERSION,
-)
+from backend.app.config import Settings, load_settings
+from backend.app.database import CassandraDatabase, DatabaseUnavailable, PostgresDatabase
+from backend.app.routers import health, history, stats, vehicles
 
 
-@app.get("/api/health/live", tags=["santé"])
-def liveness() -> dict[str, str]:
-    """Liveness : le processus répond. Ne teste PAS les bases de données,
-    sinon une panne de base ferait redémarrer tous les pods en boucle."""
-    return {"status": "alive"}
+def create_app(settings: Optional[Settings] = None) -> FastAPI:
+    settings = settings or load_settings()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        # Objets créés au démarrage ; les connexions s'ouvrent au premier usage
+        app.state.postgres = PostgresDatabase.from_settings(settings)
+        app.state.cassandra = CassandraDatabase.from_settings(settings)
+        yield
+        app.state.postgres.close()
+        app.state.cassandra.close()
+
+    app = FastAPI(
+        title="Real-Time Urban Mobility API",
+        description="API de supervision des véhicules Dott à Paris : état courant "
+                    "(PostgreSQL), historique (PostgreSQL + Cassandra).",
+        version=settings.app_version,
+        lifespan=lifespan,
+    )
+    app.state.settings = settings
+
+    @app.exception_handler(DatabaseUnavailable)
+    async def database_unavailable(_: Request, exc: DatabaseUnavailable) -> JSONResponse:
+        """Base injoignable -> 503 avec un message clair (pas de trace technique)."""
+        return JSONResponse(status_code=503, content={"detail": str(exc)})
+
+    for module in (health, vehicles, stats, history):
+        app.include_router(module.router)
+    return app
 
 
-@app.get("/api/health", tags=["santé"])
-def readiness() -> dict[str, str]:
-    """Readiness : l'API est prête à recevoir du trafic.
-
-    TODO 3.4 : vérifier ici la connexion à PostgreSQL (et Cassandra) et
-    renvoyer 503 si elle est indisponible.
-    """
-    return {"status": "ok", "version": APP_VERSION}
+app = create_app()
