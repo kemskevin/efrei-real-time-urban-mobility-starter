@@ -1,0 +1,47 @@
+# Vérification du tableau de bord déployé (build 17-a74e20e, 2026-12-06 19:50 UTC)
+
+$ kubectl -n mobility get deploy,pods,svc -l app=frontend -o wide
+NAME                       READY   UP-TO-DATE   AVAILABLE   AGE   CONTAINERS   IMAGES                                          SELECTOR
+deployment.apps/frontend   2/2     2            2           47s   frontend     docker.io/drkems/mobility-frontend:17-a74e20e   app=frontend
+
+NAME                            READY   STATUS    RESTARTS   AGE   IP           NODE     NOMINATED NODE   READINESS GATES
+pod/frontend-658755655d-4hzpn   1/1     Running   0          47s   10.42.0.76   vm-k8s   <none>           <none>
+pod/frontend-658755655d-7wz97   1/1     Running   0          47s   10.42.0.77   vm-k8s   <none>           <none>
+
+NAME               TYPE       CLUSTER-IP      EXTERNAL-IP   PORT(S)          AGE   SELECTOR
+service/frontend   NodePort   10.43.250.248   <none>        8501:30501/TCP   47s   app=frontend
+
+$ kubectl -n mobility rollout history deployment/frontend
+deployment.apps/frontend 
+REVISION  CHANGE-CAUSE
+1         Jenkins build 17-a74e20e
+
+$ curl http://192.168.213.20:30501/_stcore/health
+ok
+$ kubectl -n mobility get svc frontend -o jsonpath={.spec.sessionAffinity}
+ClientIP
+
+# Exécution réelle de frontend/app.py (AppTest) contre l'API déployée
+Exceptions / erreurs : 0 / 0
+Bandeau : **Dernière ingestion : 06/12/2026 à 20:50:04** (à l'instant) · passage n° 14 · statut **success** · Météo : 2,9 °C, vent 6 km/h, pluie 0,0 mm
+Barre latérale : Tableau de bord 17-a74e20e · API 17-a74e20e · PostgreSQL ok · Cassandra ok
+KPI :
+  - Véhicules : 5 143
+  - Disponibles : 5 143
+  - Taux de disponibilité : 100,0 %
+  - Batterie moyenne : 52,4 %
+  - Critiques (< 20 %) : 534
+  - Désactivés : 0
+  - Réservés : 0
+  - Autonomie moyenne : 38,3 km
+Graphiques Plotly : 7 | Carte PyDeck : 1
+Types proposés : ['Tous', 'dott_bicycle']
+Cas d usage < 20 % activé :
+  - Véhicules : 534
+  - Disponibles : 534
+  - Taux de disponibilité : 100,0 %
+  - Batterie moyenne : 14,9 %
+  - Critiques (< 20 %) : 534
+  - Désactivés : 0
+  - Réservés : 0
+  - Autonomie moyenne : 8,0 km

@@ -1,5 +1,10 @@
 # Dashboard – Real-Time Urban Mobility Intelligence
 
+> **Choix retenu : option A (Streamlit).** Démarrage depuis la racine du dépôt :
+> `API_URL=http://192.168.213.20:30800 streamlit run frontend/app.py`.
+> Détails, correspondance avec le cahier des charges et choix techniques :
+> [`docs/dashboard.md`](../docs/dashboard.md).
+
 Le développement du tableau de bord interactif est obligatoire.
 
 Vous choisissez librement une des deux technologies suivantes.
