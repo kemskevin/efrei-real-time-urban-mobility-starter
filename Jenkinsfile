@@ -1,6 +1,7 @@
 // Pipeline CI/CD — Real-Time Urban Mobility Intelligence
-// Version « squelette » : une seule image (backend) traverse toute la chaîne.
-// Les images frontend et ETL seront ajoutées dans la boucle IMAGES plus tard.
+// Images construites : backend (API) et etl (pipeline de données).
+// Chaque image est décrite par « nom:dossier du Dockerfile » dans IMAGES ;
+// le frontend sera ajouté à cette liste.
 
 pipeline {
   agent any
@@ -16,7 +17,8 @@ pipeline {
   triggers { pollSCM('H/2 * * * *') }
 
   environment {
-    DOCKERHUB_USER = 'drkems'             // ← à remplacer
+    DOCKERHUB_USER = 'drkems'
+    IMAGES         = 'backend:backend etl:data_pipeline'
     K8S_HOST       = '192.168.213.20'                 // vm-k8s (ou IP du VPS)
     DEPLOY_USER    = 'deploy'
     APP_URL        = "http://${K8S_HOST}:30800"
@@ -81,10 +83,13 @@ pipeline {
     stage('Build Docker') {
       steps {
         sh '''
-          docker build -f backend/Dockerfile \
-            --build-arg APP_VERSION=$IMAGE_TAG \
-            -t $DOCKERHUB_USER/mobility-backend:$IMAGE_TAG \
-            -t $DOCKERHUB_USER/mobility-backend:latest .
+          for image in $IMAGES; do
+            name=${image%%:*}; dir=${image#*:}
+            docker build -f "$dir/Dockerfile" \
+              --build-arg APP_VERSION=$IMAGE_TAG \
+              -t $DOCKERHUB_USER/mobility-$name:$IMAGE_TAG \
+              -t $DOCKERHUB_USER/mobility-$name:latest .
+          done
         '''
       }
     }
@@ -96,8 +101,11 @@ pipeline {
                                           passwordVariable: 'DH_TOKEN')]) {
           sh '''
             echo "$DH_TOKEN" | docker login -u "$DH_USER" --password-stdin
-            docker push $DOCKERHUB_USER/mobility-backend:$IMAGE_TAG
-            docker push $DOCKERHUB_USER/mobility-backend:latest
+            for image in $IMAGES; do
+              name=${image%%:*}
+              docker push $DOCKERHUB_USER/mobility-$name:$IMAGE_TAG
+              docker push $DOCKERHUB_USER/mobility-$name:latest
+            done
           '''
         }
       }
@@ -132,7 +140,7 @@ pipeline {
           grep -q "\\"version\\":\\"$IMAGE_TAG\\"" health.json
         '''
         sshagent(credentials: ['k8s-deploy-ssh']) {
-          sh 'ssh $DEPLOY_USER@$K8S_HOST "kubectl -n mobility get deploy,pods,svc -o wide"'
+          sh 'ssh $DEPLOY_USER@$K8S_HOST "kubectl -n mobility get deploy,statefulset,cronjob,pods,svc -o wide"'
         }
       }
     }

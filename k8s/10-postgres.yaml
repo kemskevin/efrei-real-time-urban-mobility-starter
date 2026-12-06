@@ -1,0 +1,93 @@
+# PostgreSQL : état courant des véhicules + journal des passages.
+# Base AVEC état -> StatefulSet (identité et volume stables) + Service interne.
+# Identifiants : Secret « postgres-credentials », créé hors Git (voir docs/stockage.md).
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: mobility
+  labels:
+    app: postgres
+spec:
+  type: ClusterIP                    # joignable uniquement depuis le cluster
+  selector:
+    app: postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: mobility
+  labels:
+    app: postgres
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      # Démarre directement sous l'utilisateur postgres (UID 999) : pas de root, et le
+      # script d'entrée n'a pas besoin de gosu (qui bloquait à 100 % CPU sur ce noyau).
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999                 # le volume appartient au groupe postgres
+      containers:
+        - name: postgres
+          image: postgres:17
+          # Le profil AppArmor par défaut de containerd (K3s) bloque les signaux entre
+          # processus d'un même conteneur sur ce noyau (Linux 7.0 / AppArmor 5) :
+          # PostgreSQL, multi-processus, ne peut alors pas démarrer. Profil levé pour
+          # CE conteneur uniquement (voir docs/stockage.md, « Incident »).
+          securityContext:
+            appArmorProfile:
+              type: Unconfined
+            allowPrivilegeEscalation: false
+          ports:
+            - name: postgres
+              containerPort: 5432
+          envFrom:
+            - secretRef:
+                name: postgres-credentials    # POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_DB
+          env:
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata   # sous-dossier : le point de montage n'est pas vide
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: local-path
+        resources:
+          requests:
+            storage: 2Gi

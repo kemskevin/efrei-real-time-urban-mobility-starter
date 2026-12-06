@@ -1,0 +1,57 @@
+# Pipeline ETL : un passage toutes les 5 minutes (Extract -> Transform -> Load).
+# __DOCKERHUB_USER__ et __IMAGE_TAG__ sont remplacés par Jenkins au déploiement.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: etl
+  namespace: mobility
+  labels:
+    app: etl
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid          # jamais deux passages en même temps
+  startingDeadlineSeconds: 120
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    metadata:
+      labels:
+        app: etl
+    spec:
+      backoffLimit: 0                # pas de relance : le passage suivant a lieu 5 min plus tard
+      activeDeadlineSeconds: 240     # un passage bloqué est arrêté avant le suivant
+      ttlSecondsAfterFinished: 3600
+      template:
+        metadata:
+          labels:
+            app: etl
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+          containers:
+            - name: etl
+              image: docker.io/__DOCKERHUB_USER__/mobility-etl:__IMAGE_TAG__
+              imagePullPolicy: IfNotPresent
+              envFrom:
+                - secretRef:
+                    name: postgres-credentials   # POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_DB
+              env:
+                - name: APP_VERSION
+                  value: "__IMAGE_TAG__"
+                - name: POSTGRES_HOST
+                  value: postgres
+                - name: CASSANDRA_HOSTS
+                  value: cassandra-0.cassandra,cassandra-1.cassandra,cassandra-2.cassandra
+                - name: CASSANDRA_DC
+                  value: dc1
+                - name: CASSANDRA_RF
+                  value: "3"
+                - name: CASSANDRA_WRITE_CONSISTENCY
+                  value: LOCAL_QUORUM
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+                limits:
+                  memory: 768Mi

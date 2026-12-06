@@ -1,0 +1,102 @@
+# Cassandra : historique des snapshots, cluster de 3 nœuds (keyspace en RF=3).
+# StatefulSet : noms stables (cassandra-0/1/2), démarrage un par un, un volume par nœud.
+apiVersion: v1
+kind: Service
+metadata:
+  name: cassandra
+  namespace: mobility
+  labels:
+    app: cassandra
+spec:
+  clusterIP: None                    # Service « headless » : un nom DNS par pod
+  publishNotReadyAddresses: true     # les nœuds se trouvent avant d'être prêts (gossip)
+  selector:
+    app: cassandra
+  ports:
+    - name: cql
+      port: 9042
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: cassandra
+  namespace: mobility
+  labels:
+    app: cassandra
+spec:
+  serviceName: cassandra
+  replicas: 3
+  podManagementPolicy: OrderedReady  # un nœud rejoint l'anneau à la fois
+  selector:
+    matchLabels:
+      app: cassandra
+  template:
+    metadata:
+      labels:
+        app: cassandra
+    spec:
+      terminationGracePeriodSeconds: 60
+      # Démarre directement sous l'utilisateur cassandra (UID 999) : pas de root, et le
+      # script d'entrée n'a pas besoin de gosu (qui bloquait à 100 % CPU sur ce noyau).
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+      containers:
+        - name: cassandra
+          image: cassandra:4.1
+          ports:
+            - name: cql
+              containerPort: 9042
+            - name: intra-node
+              containerPort: 7000
+          env:
+            - name: CASSANDRA_SEEDS
+              value: cassandra-0.cassandra.mobility.svc.cluster.local
+            - name: CASSANDRA_CLUSTER_NAME
+              value: mobility-cluster
+            - name: CASSANDRA_DC
+              value: dc1
+            - name: CASSANDRA_RACK
+              value: rack1
+            - name: CASSANDRA_ENDPOINT_SNITCH
+              value: GossipingPropertyFileSnitch
+            - name: MAX_HEAP_SIZE
+              value: 512M
+            - name: HEAP_NEWSIZE
+              value: 128M
+          lifecycle:
+            preStop:                 # quitte l'anneau proprement avant l'arrêt
+              exec:
+                command: ["/bin/sh", "-c", "nodetool drain"]
+          readinessProbe:            # port CQL ouvert = nœud ayant rejoint l'anneau
+            tcpSocket:
+              port: cql
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            failureThreshold: 30
+          livenessProbe:
+            tcpSocket:
+              port: intra-node
+            initialDelaySeconds: 180
+            periodSeconds: 30
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 250m
+              memory: 1Gi
+            limits:
+              memory: 1536Mi
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/cassandra
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: local-path
+        resources:
+          requests:
+            storage: 5Gi
