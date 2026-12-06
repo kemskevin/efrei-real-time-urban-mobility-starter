@@ -1,0 +1,416 @@
+# Vérification de l'API déployée (15-ee56bb6, 2026-12-06 19:36 UTC)
+
+$ curl /api/health
+{
+ "status": "ok",
+ "version": "15-ee56bb6",
+ "postgres": "ok",
+ "cassandra": "ok"
+}
+  -> HTTP 200
+
+
+$ curl /api/kpis
+{
+ "total": 5072,
+ "available": 5072,
+ "avg_battery": 52.4,
+ "critical": 530,
+ "disabled": 0,
+ "reserved": 0,
+ "avg_range_km": 38.3
+}
+  -> HTTP 200
+
+
+$ curl /api/kpis?battery_level=critique
+{
+ "total": 530,
+ "available": 530,
+ "avg_battery": 14.9,
+ "critical": 530,
+ "disabled": 0,
+ "reserved": 0,
+ "avg_range_km": 8.1
+}
+  -> HTTP 200
+
+
+$ curl /api/vehicles?battery_max=20&available=true&limit=2
+{
+ "total": 602,
+ "limit": 2,
+ "offset": 0,
+ "items": [
+  {
+   "vehicle_id": "09b4356a-c623-4412-bf23-c3ff59e269b9",
+   "vehicle_type": "dott_bicycle",
+   "form_factor": "bicycle",
+   "propulsion_type": "electric_assist",
+   "lat": 48.889553,
+   "lon": 2.340653,
+   "battery_pct": 9.0,
+   "range_km": 3.3,
+   "is_disabled": false,
+   "is_reserved": false,
+   "is_available": true,
+   "battery_level": "critique",
+   "last_reported": "2026-12-06T19:20:51Z",
+   "data_age_min": 14.2,
+   "snapshot_ts": "2026-12-06T19:35:04.418632Z"
+  },
+  {
+   "vehicle_id": "0c6ca487-08b3-424b-bc85-5f5171608f8f",
+   "vehicle_type": "dott_bicycle",
+   "form_factor": "bicycle",
+   "propulsion_type": "electric_assist",
+   "lat": 48.856161,
+   "lon": 2.378395,
+   "battery_pct": 9.0,
+   "range_km": 3.3,
+   "is_disabled": false,
+   "is_reserved": false,
+   "is_available": true,
+   "battery_level": "critique",
+   "last_reported": "2026-12-06T19:32:07Z",
+   "data_age_min": 3.0,
+   "snapshot_ts": "2026-12-06T19:35:04.418632Z"
+  }
+ ]
+}
+  -> HTTP 200
+
+
+$ curl /api/vehicles/09b4356a-c623-4412-bf23-c3ff59e269b9
+{
+ "vehicle_id": "09b4356a-c623-4412-bf23-c3ff59e269b9",
+ "vehicle_type": "dott_bicycle",
+ "form_factor": "bicycle",
+ "propulsion_type": "electric_assist",
+ "lat": 48.889553,
+ "lon": 2.340653,
+ "battery_pct": 9.0,
+ "range_km": 3.3,
+ "is_disabled": false,
+ "is_reserved": false,
+ "is_available": true,
+ "battery_level": "critique",
+ "last_reported": "2026-12-06T19:20:51Z",
+ "data_age_min": 14.2,
+ "snapshot_ts": "2026-12-06T19:35:04.418632Z"
+}
+  -> HTTP 200
+
+
+$ curl /api/vehicles/inconnu
+{
+ "detail": "Véhicule inconnu introuvable"
+}
+  -> HTTP 404
+
+
+$ curl /api/stats/battery-distribution
+{
+ "buckets": [
+  {
+   "label": "0-10",
+   "min": 0.0,
+   "max": 10.0,
+   "count": 45
+  },
+  {
+   "label": "10-20",
+   "min": 10.0,
+   "max": 20.0,
+   "count": 485
+  },
+  {
+   "label": "20-30",
+   "min": 20.0,
+   "max": 30.0,
+   "count": 659
+  },
+  {
+   "label": "30-40",
+   "min": 30.0,
+   "max": 40.0,
+   "count": 676
+  },
+  {
+   "label": "40-50",
+   "min": 40.0,
+   "max": 50.0,
+   "count": 591
+  },
+  {
+   "label": "50-60",
+   "min": 50.0,
+   "max": 60.0,
+   "count": 518
+  },
+  {
+   "label": "60-70",
+   "min": 60.0,
+   "max": 70.0,
+   "count": 567
+  },
+  {
+   "label": "70-80",
+   "min": 70.0,
+   "max": 80.0,
+   "count": 548
+  },
+  {
+   "label": "80-90",
+   "min": 80.0,
+   "max": 90.0,
+   "count": 633
+  },
+  {
+   "label": "90-100",
+   "min": 90.0,
+   "max": 100.0,
+   "count": 350
+  }
+ ],
+ "unknown": 0,
+ "levels": {
+  "faible": 1335,
+  "correct": 3207,
+  "critique": 530
+ }
+}
+  -> HTTP 200
+
+
+$ curl /api/stats/range-distribution
+{
+ "buckets": [
+  {
+   "label": "0-10 km",
+   "min": 0.0,
+   "max": 10.0,
+   "count": 393
+  },
+  {
+   "label": "10-20 km",
+   "min": 10.0,
+   "max": 20.0,
+   "count": 813
+  },
+  {
+   "label": "20-30 km",
+   "min": 20.0,
+   "max": 30.0,
+   "count": 809
+  },
+  {
+   "label": "30-40 km",
+   "min": 30.0,
+   "max": 40.0,
+   "count": 723
+  },
+  {
+   "label": "40-50 km",
+   "min": 40.0,
+   "max": 50.0,
+   "count": 658
+  },
+  {
+   "label": "50-60 km",
+   "min": 50.0,
+   "max": 60.0,
+   "count": 648
+  },
+  {
+   "label": "60-70 km",
+   "min": 60.0,
+   "max": 70.0,
+   "count": 726
+  },
+  {
+   "label": "70-80 km",
+   "min": 70.0,
+   "max": 80.0,
+   "count": 302
+  },
+  {
+   "label": "80-90 km",
+   "min": 80.0,
+   "max": 90.0,
+   "count": 0
+  },
+  {
+   "label": "90-100 km",
+   "min": 90.0,
+   "max": 100.0,
+   "count": 0
+  }
+ ],
+ "unknown": 0
+}
+  -> HTTP 200
+
+
+$ curl /api/stats/status
+{
+ "available": 5072,
+ "reserved": 0,
+ "disabled": 0
+}
+  -> HTTP 200
+
+
+$ curl /api/vehicle-types
+[
+ {
+  "vehicle_type": "dott_bicycle",
+  "form_factor": "bicycle",
+  "propulsion_type": "electric_assist",
+  "count": 5072
+ }
+]
+  -> HTTP 200
+
+
+$ curl /api/ingestion/latest
+{
+ "run_id": 11,
+ "ingested_at": "2026-12-06T19:35:04.418632Z",
+ "status": "success",
+ "error": null,
+ "received": 5072,
+ "vehicle_count": 5072,
+ "rejected": 0,
+ "duplicates_removed": 0,
+ "snapshots_written": 5072,
+ "duration_s": 1.69,
+ "last_success_at": "2026-12-06T19:35:04.418632Z",
+ "weather_time": "2026-12-06T19:30:00Z",
+ "temperature_c": 2.8,
+ "humidity_pct": 83.0,
+ "precipitation_mm": 0.0,
+ "wind_kmh": 6.4
+}
+  -> HTTP 200
+
+
+$ curl /api/history?limit=3
+[
+ {
+  "ingested_at": "2026-12-06T18:45:39.322068Z",
+  "status": "success",
+  "vehicle_count": 5058,
+  "available_count": 5058,
+  "critical_count": 517,
+  "avg_battery": 52.5,
+  "avg_range_km": 38.4,
+  "temperature_c": 3.0,
+  "precipitation_mm": 0.0,
+  "wind_kmh": 6.9
+ },
+ {
+  "ingested_at": "2026-12-06T18:50:05.183821Z",
+  "status": "success",
+  "vehicle_count": 5068,
+  "available_count": 5068,
+  "critical_count": 519,
+  "avg_battery": 52.6,
+  "avg_range_km": 38.5,
+  "temperature_c": 3.0,
+  "precipitation_mm": 0.0,
+  "wind_kmh": 6.9
+ },
+ {
+  "ingested_at": "2026-12-06T18:55:04.303934Z",
+  "status": "success",
+  "vehicle_count": 5082,
+  "available_count": 5082,
+  "critical_count": 513,
+  "avg_battery": 52.6,
+  "avg_range_km": 38.5,
+  "temperature_c": 3.0,
+  "precipitation_mm": 0.0,
+  "wind_kmh": 6.9
+ }
+]
+  -> HTTP 200
+
+
+$ curl /api/history/snapshots
+[
+ {
+  "snapshot_ts": "2026-12-06T19:00:01.422000Z",
+  "vehicles": 5087,
+  "avg_battery": 52.7,
+  "min_battery": 9.0,
+  "max_battery": 100.0
+ },
+ {
+  "snapshot_ts": "2026-12-06T19:05:01.322000Z",
+  "vehicles": 5079,
+  "avg_battery": 52.6,
+  "min_battery": 9.0,
+  "max_battery": 100.0
+ },
+ {
+  "snapshot_ts": "2026-12-06T19:10:01.401000Z",
+  "vehicles": 5068,
+  "avg_battery": 52.6,
+  "min_battery": 9.0,
+  "max_battery": 100.0
+ },
+ {
+  "snapshot_ts": "2026-12-06T19:15:01.511000Z",
+  "vehicles": 5062,
+  "avg_battery": 52.5,
+  "min_battery": 9.0,
+  "max_battery": 100.0
+ },
+ "… (8 éléments)"
+]
+  -> HTTP 200
+
+
+$ curl /api/vehicles?battery_min=80&battery_max=20
+{
+ "detail": [
+  {
+   "type": "value_error",
+   "loc": [
+    "query"
+   ],
+   "msg": "Value error, battery_min doit être inférieur ou égal à battery_max",
+   "input": {
+    "battery_min": "80",
+    "battery_max": "20"
+   },
+   "ctx": {
+    "error": {}
+   }
+  }
+ ]
+}
+  -> HTTP 422
+
+
+$ curl /api/history/snapshots?hour=hier
+{
+ "detail": [
+  {
+   "type": "string_pattern_mismatch",
+   "loc": [
+    "query",
+    "hour"
+   ],
+   "msg": "String should match pattern '^\\d{4}-\\d{2}-\\d{2}T\\d{2}$'",
+   "input": "hier",
+   "ctx": {
+    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}$"
+   }
+  }
+ ]
+}
+  -> HTTP 422
+
+
