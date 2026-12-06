@@ -1,0 +1,155 @@
+# Déploiement et rollback
+
+## 1. Chaîne de déploiement
+
+Chaque `git push` sur la branche `dev` déclenche automatiquement le pipeline
+Jenkins (scrutation `pollSCM` toutes les ~2 min, la VM n'étant pas joignable
+par un webhook GitHub) :
+
+```
+Checkout → Préparation → Tests (pytest + couverture) → Analyse SonarQube
+→ Quality Gate (bloquant) → Build Docker → Publication Docker Hub
+→ Déploiement Kubernetes → Vérification
+```
+
+Si une étape échoue (tests rouges, Quality Gate refusé, push refusé…), le
+pipeline s'arrête **avant** le déploiement : la version en production ne
+change pas.
+
+## 2. Traçabilité d'une version
+
+Chaque build produit un tag unique `<numéro de build>-<SHA court du commit>`,
+par exemple `6-76ee147`. Ce même identifiant se retrouve à tous les niveaux :
+
+| Niveau | Où le lire | Valeur observée (build #6) |
+|---|---|---|
+| Git | `git log --oneline` | commit `76ee147` |
+| Jenkins | build #6, « Version construite » | `6-76ee147` |
+| SonarQube | projet urban-mobility → Activity | version `6-76ee147` |
+| Docker Hub | `drkems/mobility-backend` → Tags | `6-76ee147` (+ `latest`) |
+| Kubernetes | image du Deployment | `docker.io/drkems/mobility-backend:6-76ee147` |
+| Application | `GET /api/health` | `{"status":"ok","version":"6-76ee147"}` |
+
+Commandes de vérification (sur vm-k8s) :
+
+```bash
+kubectl -n mobility get deploy backend -o jsonpath='{.spec.template.spec.containers[0].image}{"\n"}'
+curl -s http://192.168.213.20:30800/api/health; echo
+kubectl -n mobility exec deploy/backend -- python --version   # Python 3.14.x
+```
+
+L'étape « Vérification » du pipeline fait ce contrôle automatiquement : elle
+échoue si `/api/health` ne renvoie pas exactement la version construite.
+
+## 3. Mise à jour sans interruption (rolling update)
+
+Le Deployment `backend` (2 réplicas) utilise :
+
+- `maxSurge: 1` : un seul nouveau pod est créé à la fois ;
+- `maxUnavailable: 0` : un ancien pod n'est arrêté qu'une fois le nouveau
+  **prêt** (readiness probe `/api/health` au vert).
+
+Observé avec `kubectl -n mobility get pods -w` pendant le build #6 :
+
+```
+backend-c4b4456dc-mlbvn   0/1   ContainerCreating   0   0s    ← nouveau pod
+backend-c4b4456dc-mlbvn   1/1   Running             0   17s   ← prêt
+backend-9cbc547d9-lvvvk   1/1   Terminating         0   9h    ← alors seulement, arrêt d'un ancien
+backend-c4b4456dc-l464x   0/1   ContainerCreating   0   0s    ← 2e nouveau pod
+...
+```
+
+Il y a toujours au moins 2 pods prêts : aucune coupure de service.
+
+> Le statut `Error` affiché par les anciens pods à leur arrêt n'est pas un
+> plantage : Uvicorn s'arrête proprement sur SIGTERM puis sort avec le code
+> 143 (128 + 15), que Kubernetes classe en `Error`.
+
+## 4. Procédures de rollback
+
+### 4.1 Rollback d'urgence : `kubectl rollout undo`
+
+Kubernetes conserve les anciennes révisions du Deployment
+(`revisionHistoryLimit: 5`). Revenir à la précédente ne nécessite ni rebuild
+ni nouvelle image :
+
+```bash
+kubectl -n mobility rollout history deployment/backend      # révisions disponibles
+kubectl -n mobility rollout undo deployment/backend          # révision précédente
+# ou : kubectl -n mobility rollout undo deployment/backend --to-revision=<N>
+kubectl -n mobility rollout status deployment/backend        # attendre la fin
+curl -s http://192.168.213.20:30800/api/health; echo         # contrôler la version
+```
+
+Test réalisé :
+
+```
+$ kubectl -n mobility rollout undo deployment/backend
+deployment.apps/backend rolled back
+$ kubectl -n mobility rollout status deployment/backend
+deployment "backend" successfully rolled out
+$ curl -s http://192.168.213.20:30800/api/health
+{"status":"ok","version":"5-7e7ad3d"}        ← retour à la version du build #5
+```
+
+Le rollback est lui aussi un rolling update (même stratégie, sans coupure).
+
+**Limites :**
+
+- il **ne repasse pas** par les tests ni par le Quality Gate ;
+- il **n'est pas durable** : le prochain build Jenkins redéploie le contenu de
+  la branche `dev` ;
+- `kubectl` avertit que l'annotation `last-applied-configuration` n'est pas
+  mise à jour : elle décrit encore la version appliquée par Jenkins. Sans
+  conséquence ici, car Jenkins réapplique toujours des manifests complets,
+  mais cela confirme que l'état « officiel » doit rester celui décrit dans Git.
+
+### 4.2 Correction définitive : `git revert`
+
+```bash
+git revert <sha-du-commit-fautif>     # crée un commit qui annule le changement
+git push origin dev                   # déclenche le pipeline complet
+```
+
+La version corrigée repasse par toute la chaîne (tests, Quality Gate, image
+taguée, déploiement, vérification). Git, source de vérité, reflète alors la
+version réellement en production.
+
+### 4.3 Comparaison
+
+| | `kubectl rollout undo` | `git revert` + push |
+|---|---|---|
+| Délai | quelques secondes | un cycle CI complet (~1–2 min) |
+| Tests + Quality Gate | non | oui |
+| Durable | non | oui |
+| Usage | rétablir le service en urgence | correction définitive |
+
+En incident : `rollout undo` d'abord pour rétablir le service, puis
+`git revert` pour aligner Git sur la version saine.
+
+## 5. Historique des révisions lisible
+
+Le manifest `k8s/30-backend.yaml` porte l'annotation
+`kubernetes.io/change-cause: "Jenkins build <tag>"`, renseignée par Jenkins.
+`kubectl rollout history` affiche ainsi la version de chaque révision au lieu
+de `<none>` :
+
+```
+REVISION  CHANGE-CAUSE
+3         Jenkins build 7-xxxxxxx
+4         Jenkins build 8-xxxxxxx
+```
+
+À noter : lors d'un `rollout undo`, la révision restaurée reçoit un **nouveau
+numéro** (la révision 1 devient la 3, etc.) ; les numéros ne font que croître.
+
+## 6. Preuves
+
+Captures dans `docs/preuves/` :
+
+- `jenkins-build-auto.png` : build déclenché par un changement de code ;
+- `jenkins-stage-view.png` : toutes les étapes au vert ;
+- `sonarqube-quality-gate.png` : Quality Gate « Passed », couverture ≥ 80 % ;
+- `dockerhub-tags.png` : tags `<build>-<sha>` et `latest` ;
+- `k8s-rolling-update.png` : sortie de `kubectl get pods -w` ;
+- `rollback.png` : `rollout undo` + `/api/health` avant/après.
