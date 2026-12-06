@@ -26,6 +26,8 @@ spec:
       labels:
         app: backend
     spec:
+      # Pas de variables « docker links » (POSTGRES_PORT=tcp://… écraserait la config)
+      enableServiceLinks: false
       securityContext:
         runAsNonRoot: true
       containers:
@@ -35,15 +37,29 @@ spec:
           ports:
             - name: http
               containerPort: 8000
+          envFrom:
+            - secretRef:
+                name: postgres-credentials   # POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_DB
           env:
             - name: APP_VERSION
               value: "__IMAGE_TAG__"
-          readinessProbe:            # prêt à recevoir du trafic ?
+            - name: POSTGRES_HOST
+              value: postgres
+            - name: POSTGRES_PORT
+              value: "5432"
+            - name: CASSANDRA_HOSTS
+              value: cassandra-0.cassandra,cassandra-1.cassandra,cassandra-2.cassandra
+            - name: CASSANDRA_DC
+              value: dc1
+            - name: CASSANDRA_READ_CONSISTENCY
+              value: LOCAL_QUORUM
+          readinessProbe:            # prêt ? = PostgreSQL joignable (voir /api/health)
             httpGet:
               path: /api/health
               port: http
             initialDelaySeconds: 5
             periodSeconds: 10
+            timeoutSeconds: 8        # le contrôle interroge les bases (délai de connexion 5 s)
             failureThreshold: 3
           livenessProbe:             # bloqué ? -> redémarrage du conteneur
             httpGet:
@@ -58,7 +74,7 @@ spec:
               memory: 128Mi
             limits:
               cpu: 500m
-              memory: 256Mi
+              memory: 384Mi
 ---
 apiVersion: v1
 kind: Service
