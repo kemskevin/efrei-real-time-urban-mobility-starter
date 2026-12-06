@@ -71,11 +71,11 @@ class VehiclePage(BaseModel):
 class Kpis(BaseModel):
     total: int
     available: int
-    avg_battery: Optional[float]
+    avg_battery: Optional[float] = None
     critical: int = Field(description="Batterie < 20 %")
     disabled: int
     reserved: int
-    avg_range_km: Optional[float]
+    avg_range_km: Optional[float] = None
 
 
 class Bucket(BaseModel):
@@ -115,38 +115,38 @@ class HistoryPoint(BaseModel):
     vehicle_count: int
     available_count: int
     critical_count: int
-    avg_battery: Optional[float]
-    avg_range_km: Optional[float]
-    temperature_c: Optional[float]
-    precipitation_mm: Optional[float]
-    wind_kmh: Optional[float]
+    avg_battery: Optional[float] = None
+    avg_range_km: Optional[float] = None
+    temperature_c: Optional[float] = None
+    precipitation_mm: Optional[float] = None
+    wind_kmh: Optional[float] = None
 
 
 class LatestIngestion(BaseModel):
     run_id: int
     ingested_at: datetime
     status: str
-    error: Optional[str]
+    error: Optional[str] = None
     received: int
     vehicle_count: int
     rejected: int
     duplicates_removed: int
     snapshots_written: int
-    duration_s: Optional[float]
-    last_success_at: Optional[datetime]
-    weather_time: Optional[datetime]
-    temperature_c: Optional[float]
-    humidity_pct: Optional[float]
-    precipitation_mm: Optional[float]
-    wind_kmh: Optional[float]
+    duration_s: Optional[float] = None
+    last_success_at: Optional[datetime] = None
+    weather_time: Optional[datetime] = None
+    temperature_c: Optional[float] = None
+    humidity_pct: Optional[float] = None
+    precipitation_mm: Optional[float] = None
+    wind_kmh: Optional[float] = None
 
 
 class SnapshotSummary(BaseModel):
     snapshot_ts: datetime
     vehicles: int
-    avg_battery: Optional[float]
-    min_battery: Optional[float]
-    max_battery: Optional[float]
+    avg_battery: Optional[float] = None
+    min_battery: Optional[float] = None
+    max_battery: Optional[float] = None
 
 
 class Health(BaseModel):
