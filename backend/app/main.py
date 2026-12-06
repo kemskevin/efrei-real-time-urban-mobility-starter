@@ -30,9 +30,12 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         # Objets créés au démarrage ; les connexions s'ouvrent au premier usage
         app.state.postgres = PostgresDatabase.from_settings(settings)
         app.state.cassandra = CassandraDatabase.from_settings(settings)
-        yield
-        app.state.postgres.close()
-        app.state.cassandra.close()
+        try:
+            yield
+        finally:
+            # Exécuté même si l'application s'arrête sur une exception
+            app.state.postgres.close()
+            app.state.cassandra.close()
 
     app = FastAPI(
         title="Real-Time Urban Mobility API",
