@@ -1,0 +1,381 @@
+
+
+==================== Préparation  (2026-12-06 20:04:13 UTC) ====================
+CREATE KEYSPACE mobility WITH replication = {'class': 'NetworkTopologyStrategy', 'dc1': '3'}  AND durable_writes = true;
+Table de test : mobility.cl_test   (suffixe des identifiants : 2004)
+
+$ kubectl exec cassandra-0 -- nodetool status mobility   (UN = en service, DN = arrêté)
+    --  Address     Load      Tokens  Owns (effective)  Host ID                               Rack 
+    UN  10.42.0.88  5.64 MiB  16      100.0%            f3905b61-db1a-4fe3-ab31-37345695487f  rack1
+    UN  10.42.0.90  5.68 MiB  16      100.0%            f3236820-7f22-46e6-8931-b803d670808b  rack1
+    UN  10.42.0.41  4.98 MiB  16      100.0%            1cd85c73-074c-4ab7-a0bf-c2970910f7de  rack1
+
+
+==================== Scénario 1 — cluster sain (3 nœuds sur 3) ====================
+
+[coordinateur cassandra-0 · CONSISTENCY ONE]
+  INSERT INTO mobility.cl_test (id, value, written_at) VALUES ('s1-one-2004', 'v1', toTimestamp(now()));
+  => SUCCÈS
+
+[coordinateur cassandra-0 · CONSISTENCY ONE]
+  SELECT id, value, writetime(value) AS ts FROM mobility.cl_test WHERE id = 's1-one-2004';
+     id          | value | ts
+    -------------+-------+------------------
+     s1-one-2004 |    v1 | 1796587454987432
+    (1 rows)
+  => SUCCÈS
+
+[coordinateur cassandra-0 · CONSISTENCY QUORUM]
+  INSERT INTO mobility.cl_test (id, value, written_at) VALUES ('s1-quorum-2004', 'v1', toTimestamp(now()));
+  => SUCCÈS
+
+[coordinateur cassandra-0 · CONSISTENCY QUORUM]
+  SELECT id, value, writetime(value) AS ts FROM mobility.cl_test WHERE id = 's1-quorum-2004';
+     id             | value | ts
+    ----------------+-------+------------------
+     s1-quorum-2004 |    v1 | 1796587455791103
+    (1 rows)
+  => SUCCÈS
+
+[coordinateur cassandra-0 · CONSISTENCY ALL]
+  INSERT INTO mobility.cl_test (id, value, written_at) VALUES ('s1-all-2004', 'v1', toTimestamp(now()));
+  => SUCCÈS
+
+[coordinateur cassandra-0 · CONSISTENCY ALL]
+  SELECT id, value, writetime(value) AS ts FROM mobility.cl_test WHERE id = 's1-all-2004';
+     id          | value | ts
+    -------------+-------+------------------
+     s1-all-2004 |    v1 | 1796587456598967
+    (1 rows)
+  => SUCCÈS
+
+$ nodetool getendpoints mobility cl_test s1-one-2004   (nœuds qui détiennent la ligne)
+    10.42.0.88
+    10.42.0.90
+    10.42.0.41
+
+
+==================== Scénario 2 — un nœud indisponible (2 nœuds sur 3) ====================
+
+$ kubectl -n mobility scale statefulset cassandra --replicas=2
+statefulset.apps/cassandra scaled
+
+$ kubectl exec cassandra-0 -- nodetool status mobility   (UN = en service, DN = arrêté)
+    --  Address     Load      Tokens  Owns (effective)  Host ID                               Rack 
+    UN  10.42.0.88  5.64 MiB  16      100.0%            f3905b61-db1a-4fe3-ab31-37345695487f  rack1
+    DN  10.42.0.90  5.68 MiB  16      100.0%            f3236820-7f22-46e6-8931-b803d670808b  rack1
+    UN  10.42.0.41  4.98 MiB  16      100.0%            1cd85c73-074c-4ab7-a0bf-c2970910f7de  rack1
+
+[coordinateur cassandra-0 · CONSISTENCY ONE]
+  INSERT INTO mobility.cl_test (id, value, written_at) VALUES ('s2-one-2004', 'v1', toTimestamp(now()));
+  => SUCCÈS
+
+[coordinateur cassandra-0 · CONSISTENCY ONE]
+  SELECT id, value, writetime(value) AS ts FROM mobility.cl_test WHERE id = 's2-one-2004';
+     id          | value | ts
+    -------------+-------+------------------
+     s2-one-2004 |    v1 | 1796587467082019
+    (1 rows)
+  => SUCCÈS
+
+[coordinateur cassandra-0 · CONSISTENCY QUORUM]
+  INSERT INTO mobility.cl_test (id, value, written_at) VALUES ('s2-quorum-2004', 'v1', toTimestamp(now()));
+  => SUCCÈS
+
+[coordinateur cassandra-0 · CONSISTENCY QUORUM]
+  SELECT id, value, writetime(value) AS ts FROM mobility.cl_test WHERE id = 's2-quorum-2004';
+     id             | value | ts
+    ----------------+-------+------------------
+     s2-quorum-2004 |    v1 | 1796587467871661
+    (1 rows)
+  => SUCCÈS
+
+[coordinateur cassandra-0 · CONSISTENCY ALL]
+  INSERT INTO mobility.cl_test (id, value, written_at) VALUES ('s2-all-2004', 'v1', toTimestamp(now()));
+    <stdin>:1:NoHostAvailable: ('Unable to complete the operation against any hosts', {<Host: 127.0.0.1:9042 dc1>: Unavailable('Error from server: code=1000 [Unavailable exception] message="Cannot achieve consistency level ALL" info={\'consistency\': \'ALL\', \'required_replicas\': 3, \'alive_replicas\': 2}')})
+    command terminated with exit code 2
+  => ÉCHEC
+
+[coordinateur cassandra-0 · CONSISTENCY ALL]
+  SELECT id, value, writetime(value) AS ts FROM mobility.cl_test WHERE id = 's2-all-2004';
+    <stdin>:1:NoHostAvailable: ('Unable to complete the operation against any hosts', {<Host: 127.0.0.1:9042 dc1>: Unavailable('Error from server: code=1000 [Unavailable exception] message="Cannot achieve consistency level ALL" info={\'consistency\': \'ALL\', \'required_replicas\': 3, \'alive_replicas\': 2}')})
+    command terminated with exit code 2
+  => ÉCHEC
+
+# Lecture d'une ligne écrite AVANT la panne, en ALL
+
+[coordinateur cassandra-0 · CONSISTENCY ALL]
+  SELECT id, value, writetime(value) AS ts FROM mobility.cl_test WHERE id = 's1-all-2004';
+    <stdin>:1:NoHostAvailable: ('Unable to complete the operation against any hosts', {<Host: 127.0.0.1:9042 dc1>: Unavailable('Error from server: code=1000 [Unavailable exception] message="Cannot achieve consistency level ALL" info={\'consistency\': \'ALL\', \'required_replicas\': 3, \'alive_replicas\': 2}')})
+    command terminated with exit code 2
+  => ÉCHEC
+
+# Préparation du scénario 3 : écriture en ONE pendant la panne
+
+[coordinateur cassandra-0 · CONSISTENCY ONE]
+  INSERT INTO mobility.cl_test (id, value, written_at) VALUES ('s3-pendant-panne-2004', 'ecrit-pendant-la-panne', toTimestamp(now()));
+  => SUCCÈS
+
+$ nodetool listpendinghints   (indices gardés pour le nœud arrêté)
+    This node does not have any pending hints
+
+
+==================== Scénario 3 — retour du nœud ====================
+
+$ kubectl -n mobility scale statefulset cassandra --replicas=3
+statefulset.apps/cassandra scaled
+
+$ kubectl exec cassandra-0 -- nodetool status mobility   (UN = en service, DN = arrêté)
+    --  Address     Load      Tokens  Owns (effective)  Host ID                               Rack 
+    UN  10.42.0.88  5.64 MiB  16      100.0%            f3905b61-db1a-4fe3-ab31-37345695487f  rack1
+    UN  10.42.0.91  5.81 MiB  16      100.0%            f3236820-7f22-46e6-8931-b803d670808b  rack1
+    UN  10.42.0.41  4.99 MiB  16      100.0%            1cd85c73-074c-4ab7-a0bf-c2970910f7de  rack1
+
+# Attente de la livraison des indices (hinted handoff)
+
+$ nodetool listpendinghints
+    This node does not have any pending hints
+
+# La ligne écrite pendant la panne est-elle arrivée sur cassandra-2 (via les indices) ?
+
+$ kubectl exec cassandra-2 -- nodetool getsstables mobility cl_test s3-pendant-panne-2004
+    /var/lib/cassandra/data/mobility/cl_test-bc5fbb30f1ae11f185dd2f85f50d4900/nb-6-big-Data.db
+  => copie présente sur cassandra-2
+
+# Lecture en ONE sur cassandra-2 isolé (seule sa copie locale peut répondre)
+$ kubectl exec cassandra-0 -- nodetool disablegossip
+$ kubectl exec cassandra-1 -- nodetool disablegossip
+
+$ kubectl exec cassandra-2 -- nodetool status mobility   (UN = en service, DN = arrêté)
+    --  Address     Load      Tokens  Owns (effective)  Host ID                               Rack 
+    DN  10.42.0.88  5.64 MiB  16      100.0%            f3905b61-db1a-4fe3-ab31-37345695487f  rack1
+    UN  10.42.0.91  5.63 MiB  16      100.0%            f3236820-7f22-46e6-8931-b803d670808b  rack1
+    DN  10.42.0.41  4.98 MiB  16      100.0%            1cd85c73-074c-4ab7-a0bf-c2970910f7de  rack1
+
+[coordinateur cassandra-2 · CONSISTENCY ONE]
+  SELECT id, value, writetime(value) AS ts FROM mobility.cl_test WHERE id = 's3-pendant-panne-2004';
+     id                    | value                  | ts
+    -----------------------+------------------------+------------------
+     s3-pendant-panne-2004 | ecrit-pendant-la-panne | 1796587469853976
+    (1 rows)
+  => SUCCÈS
+$ kubectl exec cassandra-0 -- nodetool enablegossip
+$ kubectl exec cassandra-1 -- nodetool enablegossip
+
+$ kubectl exec cassandra-2 -- nodetool status mobility   (UN = en service, DN = arrêté)
+    --  Address     Load      Tokens  Owns (effective)  Host ID                               Rack 
+    UN  10.42.0.88  5.64 MiB  16      100.0%            f3905b61-db1a-4fe3-ab31-37345695487f  rack1
+    UN  10.42.0.91  5.63 MiB  16      100.0%            f3236820-7f22-46e6-8931-b803d670808b  rack1
+    UN  10.42.0.41  4.98 MiB  16      100.0%            1cd85c73-074c-4ab7-a0bf-c2970910f7de  rack1
+
+$ nodetool repair -full mobility cl_test   (anti-entropie : convergence complète)
+    [2026-12-06 20:05:46,568] Repair command #1 finished in 0 seconds
+    [2026-12-06 20:05:46,578] condition satisfied queried for parent session status and discovered repair completed.
+    [2026-12-06 20:05:46,578] Repair completed successfully
+
+
+==================== Scénario 4 — deux nœuds indisponibles (1 nœud sur 3) ====================
+
+$ kubectl -n mobility scale statefulset cassandra --replicas=1
+statefulset.apps/cassandra scaled
+
+$ kubectl exec cassandra-0 -- nodetool status mobility   (UN = en service, DN = arrêté)
+    --  Address     Load      Tokens  Owns (effective)  Host ID                               Rack 
+    DN  10.42.0.88  5.64 MiB  16      100.0%            f3905b61-db1a-4fe3-ab31-37345695487f  rack1
+    DN  10.42.0.91  5.81 MiB  16      100.0%            f3236820-7f22-46e6-8931-b803d670808b  rack1
+    UN  10.42.0.41  5 MiB     16      100.0%            1cd85c73-074c-4ab7-a0bf-c2970910f7de  rack1
+
+[coordinateur cassandra-0 · CONSISTENCY ONE]
+  INSERT INTO mobility.cl_test (id, value, written_at) VALUES ('s4-one-2004', 'v1', toTimestamp(now()));
+  => SUCCÈS
+
+[coordinateur cassandra-0 · CONSISTENCY ONE]
+  SELECT id, value, writetime(value) AS ts FROM mobility.cl_test WHERE id = 's4-one-2004';
+     id          | value | ts
+    -------------+-------+------------------
+     s4-one-2004 |    v1 | 1796587570625701
+    (1 rows)
+  => SUCCÈS
+
+[coordinateur cassandra-0 · CONSISTENCY QUORUM]
+  INSERT INTO mobility.cl_test (id, value, written_at) VALUES ('s4-quorum-2004', 'v1', toTimestamp(now()));
+    <stdin>:1:NoHostAvailable: ('Unable to complete the operation against any hosts', {<Host: 127.0.0.1:9042 dc1>: Unavailable('Error from server: code=1000 [Unavailable exception] message="Cannot achieve consistency level QUORUM" info={\'consistency\': \'QUORUM\', \'required_replicas\': 2, \'alive_replicas\': 1}')})
+    command terminated with exit code 2
+  => ÉCHEC
+
+[coordinateur cassandra-0 · CONSISTENCY QUORUM]
+  SELECT id, value, writetime(value) AS ts FROM mobility.cl_test WHERE id = 's4-quorum-2004';
+    <stdin>:1:NoHostAvailable: ('Unable to complete the operation against any hosts', {<Host: 127.0.0.1:9042 dc1>: Unavailable('Error from server: code=1000 [Unavailable exception] message="Cannot achieve consistency level QUORUM" info={\'consistency\': \'QUORUM\', \'required_replicas\': 2, \'alive_replicas\': 1}')})
+    command terminated with exit code 2
+  => ÉCHEC
+
+[coordinateur cassandra-0 · CONSISTENCY ALL]
+  INSERT INTO mobility.cl_test (id, value, written_at) VALUES ('s4-all-2004', 'v1', toTimestamp(now()));
+    <stdin>:1:NoHostAvailable: ('Unable to complete the operation against any hosts', {<Host: 127.0.0.1:9042 dc1>: Unavailable('Error from server: code=1000 [Unavailable exception] message="Cannot achieve consistency level ALL" info={\'consistency\': \'ALL\', \'required_replicas\': 3, \'alive_replicas\': 1}')})
+    command terminated with exit code 2
+  => ÉCHEC
+
+[coordinateur cassandra-0 · CONSISTENCY ALL]
+  SELECT id, value, writetime(value) AS ts FROM mobility.cl_test WHERE id = 's4-all-2004';
+    <stdin>:1:NoHostAvailable: ('Unable to complete the operation against any hosts', {<Host: 127.0.0.1:9042 dc1>: Unavailable('Error from server: code=1000 [Unavailable exception] message="Cannot achieve consistency level ALL" info={\'consistency\': \'ALL\', \'required_replicas\': 3, \'alive_replicas\': 1}')})
+    command terminated with exit code 2
+  => ÉCHEC
+
+# Données écrites avant la panne, lues en ONE sur le seul nœud restant
+
+[coordinateur cassandra-0 · CONSISTENCY ONE]
+  SELECT id, value, writetime(value) AS ts FROM mobility.cl_test WHERE id = 's1-quorum-2004';
+     id             | value | ts
+    ----------------+-------+------------------
+     s1-quorum-2004 |    v1 | 1796587455791103
+    (1 rows)
+  => SUCCÈS
+
+# Effet sur l'application
+
+$ curl http://localhost:30800/api/health
+    {"status":"ok","version":"18-c8498b8","postgres":"ok","cassandra":"ok"}
+
+$ curl http://localhost:30800/api/history/snapshots
+    {"detail":"Cassandra indisponible (NoHostAvailable)"}   -> HTTP 503
+
+$ kubectl create job --from=cronjob/etl etl-panne-2004   (passage du pipeline)
+    Passage du 2026-12-06 20:06:13 UTC : PARTIAL (run_id 19)
+      Erreur : Cassandra : ('Unable to complete the operation against any hosts', {<Host: 10.42.0.41:9042 dc1>: Unavailable('Error from server: code=1000 [Unavailable exception] message="Cannot achieve consistency level LOCAL_QUORUM" info={\'consistency\': \'LOCAL_QUORUM\', \'required_replicas\': 2, \'alive_replicas\': 1}'), <Host: 10.42.0.91:9042 dc1>: ConnectionException('Host has been marked down or removed'), <Host: 10.42.0.88:9042 dc1>: ConnectionException('Host has been marked down or removed')})
+      Véhicules : 5171 reçus, 5171 valides, 0 rejetés, 0 doublons
+      Disponibles : 5171  |  Critiques (< 20 %) : 535
+      Batterie moyenne : 52.4 %  |  Autonomie moyenne : 38.3 km
+      Historique Cassandra : 0 ligne(s)
+      Météo : 2.9 °C, 82.0 % d'humidité, 0.0 mm, vent 6.1 km/h
+      Durée : 8.36 s
+
+$ curl http://localhost:30800/api/ingestion/latest   (statut enregistré dans PostgreSQL)
+    {'run_id': 19, 'status': 'partial', 'error': 'Cassandra : (\'Unable to complete the operation against any hosts\', {<Host: 10.42.0.41:9042 dc1>: Unavailable(\'Error from server: code=1000 [Unavailable exception] message="Cannot achieve consistency level LOCAL_QUORUM" info={\\\'consistency\\\': \\\'LOCAL_QUORUM\\\', \\\'required_replicas\\\': 2, \\\'alive_replicas\\\': 1}\'), <Host: 10.42.0.91:9042 dc1>: ConnectionException(\'Host has been marked down or removed\'), <Host: 10.42.0.88:9042 dc1>: ConnectionException(\'Host has been marked down or removed\')})', 'vehicle_count': 5171, 'snapshots_written': 0}
+
+$ kubectl -n mobility scale statefulset cassandra --replicas=3
+statefulset.apps/cassandra scaled
+
+$ kubectl exec cassandra-0 -- nodetool status mobility   (UN = en service, DN = arrêté)
+    --  Address     Load      Tokens  Owns (effective)  Host ID                               Rack 
+    UN  10.42.0.96  6.15 MiB  16      100.0%            f3236820-7f22-46e6-8931-b803d670808b  rack1
+    UN  10.42.0.94  6.15 MiB  16      100.0%            f3905b61-db1a-4fe3-ab31-37345695487f  rack1
+    UN  10.42.0.41  4.99 MiB  16      100.0%            1cd85c73-074c-4ab7-a0bf-c2970910f7de  rack1
+
+
+==================== Scénario 5 — cohérence : lecture après écriture selon le niveau ====================
+
+# Valeur initiale v1 écrite en ALL (3 réplicas à jour)
+
+[coordinateur cassandra-0 · CONSISTENCY ALL]
+  INSERT INTO mobility.cl_test (id, value, written_at) VALUES ('s5-2004', 'v1', toTimestamp(now()));
+  => SUCCÈS
+
+# Hinted handoff désactivé sur cassandra-0 et cassandra-1 : le nœud arrêté ne sera PAS rattrapé automatiquement
+$ kubectl exec cassandra-0 -- nodetool disablehandoff
+$ kubectl exec cassandra-1 -- nodetool disablehandoff
+
+$ kubectl -n mobility scale statefulset cassandra --replicas=2
+statefulset.apps/cassandra scaled
+
+$ kubectl exec cassandra-0 -- nodetool status mobility   (UN = en service, DN = arrêté)
+    --  Address     Load      Tokens  Owns (effective)  Host ID                               Rack 
+    DN  10.42.0.96  6.15 MiB  16      100.0%            f3236820-7f22-46e6-8931-b803d670808b  rack1
+    UN  10.42.0.94  6.07 MiB  16      100.0%            f3905b61-db1a-4fe3-ab31-37345695487f  rack1
+    UN  10.42.0.41  4.99 MiB  16      100.0%            1cd85c73-074c-4ab7-a0bf-c2970910f7de  rack1
+
+# Mise à jour v2 en QUORUM pendant que cassandra-2 est arrêté (2 réplicas sur 3 : OK)
+
+[coordinateur cassandra-0 · CONSISTENCY QUORUM]
+  INSERT INTO mobility.cl_test (id, value, written_at) VALUES ('s5-2004', 'v2', toTimestamp(now()));
+  => SUCCÈS
+
+$ kubectl -n mobility scale statefulset cassandra --replicas=3
+statefulset.apps/cassandra scaled
+
+$ kubectl exec cassandra-0 -- nodetool status mobility   (UN = en service, DN = arrêté)
+    --  Address     Load      Tokens  Owns (effective)  Host ID                               Rack 
+    UN  10.42.0.97  6.49 MiB  16      100.0%            f3236820-7f22-46e6-8931-b803d670808b  rack1
+    UN  10.42.0.94  6.07 MiB  16      100.0%            f3905b61-db1a-4fe3-ab31-37345695487f  rack1
+    UN  10.42.0.41  5 MiB     16      100.0%            1cd85c73-074c-4ab7-a0bf-c2970910f7de  rack1
+
+# cassandra-2 isolé : lecture en ONE = sa seule copie, restée à v1 (W=2 + R=1 = 3, pas > RF)
+$ kubectl exec cassandra-0 -- nodetool disablegossip
+$ kubectl exec cassandra-1 -- nodetool disablegossip
+
+$ kubectl exec cassandra-2 -- nodetool status mobility   (UN = en service, DN = arrêté)
+    --  Address     Load      Tokens  Owns (effective)  Host ID                               Rack 
+    UN  10.42.0.97  6.42 MiB  16      100.0%            f3236820-7f22-46e6-8931-b803d670808b  rack1
+    DN  10.42.0.94  6.07 MiB  16      100.0%            f3905b61-db1a-4fe3-ab31-37345695487f  rack1
+    DN  10.42.0.41  4.99 MiB  16      100.0%            1cd85c73-074c-4ab7-a0bf-c2970910f7de  rack1
+
+[coordinateur cassandra-2 · CONSISTENCY ONE]
+  SELECT id, value, writetime(value) AS ts FROM mobility.cl_test WHERE id = 's5-2004';
+     id      | value | ts
+    ---------+-------+------------------
+     s5-2004 |    v1 | 1796587835619654
+    (1 rows)
+  => SUCCÈS
+$ kubectl exec cassandra-0 -- nodetool enablegossip
+$ kubectl exec cassandra-1 -- nodetool enablegossip
+
+$ kubectl exec cassandra-2 -- nodetool status mobility   (UN = en service, DN = arrêté)
+    --  Address     Load      Tokens  Owns (effective)  Host ID                               Rack 
+    UN  10.42.0.97  6.42 MiB  16      100.0%            f3236820-7f22-46e6-8931-b803d670808b  rack1
+    UN  10.42.0.94  6.07 MiB  16      100.0%            f3905b61-db1a-4fe3-ab31-37345695487f  rack1
+    UN  10.42.0.41  4.99 MiB  16      100.0%            1cd85c73-074c-4ab7-a0bf-c2970910f7de  rack1
+
+# Lecture en QUORUM : 2 réplicas sur 3 ; au moins un a v2 (W=2 + R=2 = 4 > RF) -> toujours à jour
+
+[coordinateur cassandra-2 · CONSISTENCY QUORUM]
+  SELECT id, value, writetime(value) AS ts FROM mobility.cl_test WHERE id = 's5-2004';
+     id      | value | ts
+    ---------+-------+------------------
+     s5-2004 |    v2 | 1796587845800287
+    (1 rows)
+  => SUCCÈS
+
+# Lecture en ALL : les 3 réplicas comparés, écart détecté -> read repair de cassandra-2
+
+[coordinateur cassandra-2 · CONSISTENCY ALL]
+  SELECT id, value, writetime(value) AS ts FROM mobility.cl_test WHERE id = 's5-2004';
+     id      | value | ts
+    ---------+-------+------------------
+     s5-2004 |    v2 | 1796587845800287
+    (1 rows)
+  => SUCCÈS
+
+# cassandra-2 de nouveau isolé : sa copie locale est désormais v2
+$ kubectl exec cassandra-0 -- nodetool disablegossip
+$ kubectl exec cassandra-1 -- nodetool disablegossip
+
+$ kubectl exec cassandra-2 -- nodetool status mobility   (UN = en service, DN = arrêté)
+    --  Address     Load      Tokens  Owns (effective)  Host ID                               Rack 
+    UN  10.42.0.97  6.42 MiB  16      100.0%            f3236820-7f22-46e6-8931-b803d670808b  rack1
+    DN  10.42.0.94  6.07 MiB  16      100.0%            f3905b61-db1a-4fe3-ab31-37345695487f  rack1
+    DN  10.42.0.41  4.99 MiB  16      100.0%            1cd85c73-074c-4ab7-a0bf-c2970910f7de  rack1
+
+[coordinateur cassandra-2 · CONSISTENCY ONE]
+  SELECT id, value, writetime(value) AS ts FROM mobility.cl_test WHERE id = 's5-2004';
+     id      | value | ts
+    ---------+-------+------------------
+     s5-2004 |    v2 | 1796587845800287
+    (1 rows)
+  => SUCCÈS
+$ kubectl exec cassandra-0 -- nodetool enablegossip
+$ kubectl exec cassandra-1 -- nodetool enablegossip
+
+$ kubectl exec cassandra-2 -- nodetool status mobility   (UN = en service, DN = arrêté)
+    --  Address     Load      Tokens  Owns (effective)  Host ID                               Rack 
+    UN  10.42.0.97  6.42 MiB  16      100.0%            f3236820-7f22-46e6-8931-b803d670808b  rack1
+    UN  10.42.0.94  6.07 MiB  16      100.0%            f3905b61-db1a-4fe3-ab31-37345695487f  rack1
+    UN  10.42.0.41  4.99 MiB  16      100.0%            1cd85c73-074c-4ab7-a0bf-c2970910f7de  rack1
+Hinted handoff réactivé.
+
+
+==================== Fin  (2026-12-06 20:12:17 UTC) ====================
+
+$ kubectl exec cassandra-0 -- nodetool status mobility   (UN = en service, DN = arrêté)
+    --  Address     Load      Tokens  Owns (effective)  Host ID                               Rack 
+    UN  10.42.0.97  6.42 MiB  16      100.0%            f3236820-7f22-46e6-8931-b803d670808b  rack1
+    UN  10.42.0.94  6.07 MiB  16      100.0%            f3905b61-db1a-4fe3-ab31-37345695487f  rack1
+    UN  10.42.0.41  5 MiB     16      100.0%            1cd85c73-074c-4ab7-a0bf-c2970910f7de  rack1

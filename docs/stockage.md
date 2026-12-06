@@ -98,8 +98,8 @@ SELECT * FROM mobility.vehicle_snapshots
   changer ensuite : `ALTER KEYSPACE mobility WITH replication = {...}` puis
   `nodetool repair`.
 
-Les tests de panne (ONE / QUORUM / ALL avec 1 ou 2 nœuds arrêtés) feront l'objet
-de `docs/cassandra-tests.md`.
+Les tests de panne (ONE / QUORUM / ALL avec 1 ou 2 nœuds arrêtés) sont décrits
+et commentés dans [`docs/cassandra-tests.md`](cassandra-tests.md).
 
 ### Écriture
 
