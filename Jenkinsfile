@@ -1,7 +1,6 @@
 // Pipeline CI/CD — Real-Time Urban Mobility Intelligence
-// Images construites : backend (API) et etl (pipeline de données).
-// Chaque image est décrite par « nom:dossier du Dockerfile » dans IMAGES ;
-// le frontend sera ajouté à cette liste.
+// Images construites : backend (API), etl (pipeline de données), frontend (tableau de bord).
+// Chaque image est décrite par « nom:dossier du Dockerfile » dans IMAGES.
 
 pipeline {
   agent any
@@ -18,10 +17,11 @@ pipeline {
 
   environment {
     DOCKERHUB_USER = 'drkems'
-    IMAGES         = 'backend:backend etl:data_pipeline'
+    IMAGES         = 'backend:backend etl:data_pipeline frontend:frontend'
     K8S_HOST       = '192.168.213.20'                 // vm-k8s (ou IP du VPS)
     DEPLOY_USER    = 'deploy'
     APP_URL        = "http://${K8S_HOST}:30800"
+    DASHBOARD_URL  = "http://${K8S_HOST}:30501"
   }
 
   stages {
@@ -44,7 +44,8 @@ pipeline {
           . .venv/bin/activate
           pip install -q --upgrade pip
           pip install -q -r requirements.txt -r requirements-dev.txt \
-                         -r backend/requirements.txt -r data_pipeline/requirements.txt
+                         -r backend/requirements.txt -r data_pipeline/requirements.txt \
+                         -r frontend/requirements-python.txt
         '''
       }
     }
@@ -126,7 +127,9 @@ pipeline {
             SSH="ssh -o StrictHostKeyChecking=accept-new $DEPLOY_USER@$K8S_HOST"
             $SSH 'rm -rf ~/k8s'
             scp -o StrictHostKeyChecking=accept-new -r build/k8s $DEPLOY_USER@$K8S_HOST:~/k8s
-            $SSH 'kubectl apply -f ~/k8s/ && kubectl -n mobility rollout status deployment/backend --timeout=180s'
+            $SSH 'kubectl apply -f ~/k8s/ \
+                  && kubectl -n mobility rollout status deployment/backend --timeout=180s \
+                  && kubectl -n mobility rollout status deployment/frontend --timeout=180s'
           '''
         }
       }
@@ -138,6 +141,7 @@ pipeline {
         sh '''
           curl -fsS --retry 10 --retry-delay 3 --retry-all-errors "$APP_URL/api/health" | tee health.json
           grep -q "\\"version\\":\\"$IMAGE_TAG\\"" health.json
+          curl -fsS --retry 10 --retry-delay 3 --retry-all-errors "$DASHBOARD_URL/_stcore/health"
         '''
         sshagent(credentials: ['k8s-deploy-ssh']) {
           sh 'ssh $DEPLOY_USER@$K8S_HOST "kubectl -n mobility get deploy,statefulset,cronjob,pods,svc -o wide"'
@@ -151,7 +155,7 @@ pipeline {
       sh 'docker logout || true'
       sh 'docker image prune -f || true'               // évite de remplir le disque de vm-ci
     }
-    success { echo "Version ${env.IMAGE_TAG} déployée sur ${env.APP_URL}" }
+    success { echo "Version ${env.IMAGE_TAG} déployée : API ${env.APP_URL}, tableau de bord ${env.DASHBOARD_URL}" }
     failure { echo "Échec : la version en production n'a pas changé." }
   }
 }
