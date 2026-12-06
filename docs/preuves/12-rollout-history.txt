@@ -1,0 +1,7 @@
+$ kubectl -n mobility rollout history deployment/backend
+deployment.apps/backend 
+REVISION  CHANGE-CAUSE
+5         <none>
+6         <none>
+7         Jenkins build 7-7cd0beb
+

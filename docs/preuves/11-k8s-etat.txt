@@ -1,0 +1,18 @@
+$ kubectl -n mobility get deploy,rs,pods,svc -o wide
+NAME                      READY   UP-TO-DATE   AVAILABLE   AGE   CONTAINERS   IMAGES                                        SELECTOR
+deployment.apps/backend   2/2     2            2           41h   backend      docker.io/drkems/mobility-backend:7-7cd0beb   app=backend
+
+NAME                                DESIRED   CURRENT   READY   AGE     CONTAINERS   IMAGES                                        SELECTOR
+replicaset.apps/backend-7d685f577   2         2         2       9m23s   backend      docker.io/drkems/mobility-backend:7-7cd0beb   app=backend,pod-template-hash=7d685f577
+replicaset.apps/backend-9cbc547d9   0         0         0       41h     backend      docker.io/drkems/mobility-backend:5-7e7ad3d   app=backend,pod-template-hash=9cbc547d9
+replicaset.apps/backend-c4b4456dc   0         0         0       31h     backend      docker.io/drkems/mobility-backend:6-76ee147   app=backend,pod-template-hash=c4b4456dc
+
+NAME                          READY   STATUS    RESTARTS   AGE     IP           NODE     NOMINATED NODE   READINESS GATES
+pod/backend-7d685f577-jg5cz   1/1     Running   0          9m8s    10.42.0.23   vm-k8s   <none>           <none>
+pod/backend-7d685f577-tf9tz   1/1     Running   0          9m23s   10.42.0.22   vm-k8s   <none>           <none>
+
+NAME              TYPE       CLUSTER-IP      EXTERNAL-IP   PORT(S)          AGE   SELECTOR
+service/backend   NodePort   10.43.116.100   <none>        8000:30800/TCP   41h   app=backend
+
+$ curl http://192.168.213.20:30800/api/health
+{"status":"ok","version":"7-7cd0beb"}

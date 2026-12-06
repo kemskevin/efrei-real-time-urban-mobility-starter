@@ -81,18 +81,28 @@ kubectl -n mobility rollout status deployment/backend        # attendre la fin
 curl -s http://192.168.213.20:30800/api/health; echo         # contrôler la version
 ```
 
-Test réalisé :
+Test réalisé (sortie complète : `docs/preuves/14-rollback.txt`) :
 
 ```
-$ kubectl -n mobility rollout undo deployment/backend
-deployment.apps/backend rolled back
-$ kubectl -n mobility rollout status deployment/backend
+== Avant
+{"status":"ok","version":"7-7cd0beb"}
+== Rollback : kubectl -n mobility rollout undo deployment/backend
 deployment "backend" successfully rolled out
-$ curl -s http://192.168.213.20:30800/api/health
-{"status":"ok","version":"5-7e7ad3d"}        ← retour à la version du build #5
+== Après rollback (3 requêtes)
+{"status":"ok","version":"6-76ee147"}        ← version précédente, sans rebuild
+== Retour à la dernière version : kubectl -n mobility rollout undo deployment/backend
+== Final (3 requêtes)
+{"status":"ok","version":"7-7cd0beb"}
 ```
 
 Le rollback est lui aussi un rolling update (même stratégie, sans coupure).
+
+> **Attendre quelques secondes avant de contrôler la version.**
+> `rollout status` rend la main dès que les nouveaux pods sont prêts, mais
+> un ancien pod en cours d'arrêt peut encore recevoir quelques requêtes le
+> temps que kube-proxy mette à jour ses règles. Observé lors d'un premier
+> essai : un `curl` immédiat renvoyait encore l'ancienne version. D'où la
+> procédure : `rollout status`, pause de 5 s, puis plusieurs requêtes.
 
 **Limites :**
 
@@ -136,20 +146,33 @@ de `<none>` :
 
 ```
 REVISION  CHANGE-CAUSE
-3         Jenkins build 7-xxxxxxx
-4         Jenkins build 8-xxxxxxx
+5         <none>                    ← déployée avant l'ajout de l'annotation
+10        <none>
+11        Jenkins build 7-7cd0beb
 ```
 
 À noter : lors d'un `rollout undo`, la révision restaurée reçoit un **nouveau
-numéro** (la révision 1 devient la 3, etc.) ; les numéros ne font que croître.
+numéro** (la révision 6 devient la 8, puis la 10…) ; les numéros ne font que
+croître. Les révisions antérieures au build #7 n'ont pas d'annotation, d'où
+`<none>`.
 
 ## 6. Preuves
 
-Captures dans `docs/preuves/` :
+Sorties de commandes (texte, dans `docs/preuves/`) :
 
-- `jenkins-build-auto.png` : build déclenché par un changement de code ;
-- `jenkins-stage-view.png` : toutes les étapes au vert ;
-- `sonarqube-quality-gate.png` : Quality Gate « Passed », couverture ≥ 80 % ;
-- `dockerhub-tags.png` : tags `<build>-<sha>` et `latest` ;
-- `k8s-rolling-update.png` : sortie de `kubectl get pods -w` ;
-- `rollback.png` : `rollout undo` + `/api/health` avant/après.
+- `11-k8s-etat.txt` : Deployment, ReplicaSets, pods, Service + `/api/health` ;
+- `12-rollout-history.txt` : historique des révisions après le build #7 ;
+- `13-rolling-update.txt` : `kubectl get pods -w` pendant le rollback et le retour ;
+- `14-rollback.txt` : version avant / après `rollout undo` / après retour.
+
+Captures d'écran :
+
+- `01-jenkins-stage-view.png` : builds #1 à #7 (échecs puis succès) ;
+- `02-jenkins-build-auto.png` : build déclenché par un changement de code ;
+- `03-jenkins-qg-bloque.png` : build #1 arrêté par le Quality Gate ;
+- `04-jenkins-tests.png` : 65 tests, 0 échec ;
+- `05-sonarqube-overview.png` : Quality Gate « Passed », couverture ≥ 80 % ;
+- `06-sonarqube-qg-conditions.png` : conditions du Quality Gate « Mobility QG » ;
+- `07-sonarqube-activity.png` : versions analysées ;
+- `08-dockerhub-tags.png` : tags `<build>-<sha>` et `latest` ;
+- `09-api-health.png` / `10-swagger.png` : API déployée.
