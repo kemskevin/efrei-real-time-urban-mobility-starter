@@ -5,6 +5,7 @@ import pytest
 
 from data_pipeline import extract, run
 from data_pipeline.config import Settings, load_settings
+from data_pipeline.loading import LoadError
 
 SNAPSHOT = datetime(2026, 12, 4, 13, 30, tzinfo=timezone.utc)
 SNAPSHOT_EPOCH = int(SNAPSHOT.timestamp())
@@ -27,6 +28,31 @@ WEATHER = {"utc_offset_seconds": 3600, "current": {
     "precipitation": 0.0, "wind_speed_10m": 4.8}}
 
 SETTINGS = Settings(retry_attempts=1, retry_base_delay_s=0)
+
+
+class FakePostgres:
+    def __init__(self, error=None):
+        self.error, self.saved = error, []
+
+    def save_run(self, summary, vehicles=None):
+        if self.error:
+            raise LoadError(self.error)
+        self.saved.append((dict(summary), vehicles))
+        return 7
+
+
+class FakeCassandra:
+    def __init__(self, error=None):
+        self.error, self.saved, self.closed = error, [], False
+
+    def save_snapshots(self, vehicles, snapshot_ts):
+        if self.error:
+            raise LoadError(self.error)
+        self.saved.append((vehicles, snapshot_ts))
+        return len(vehicles)
+
+    def close(self):
+        self.closed = True
 
 
 @pytest.fixture
@@ -101,22 +127,104 @@ def test_format_summary_echec():
     assert "FAILED" in text and "Erreur : réseau" in text
 
 
-@pytest.mark.parametrize("fails, expected_code", [(False, 0), (True, 1)])
-def test_main_code_retour(sources, capsys, fails, expected_code):
+def test_run_pipeline_charge_les_deux_bases(sources):
+    postgres, cassandra = FakePostgres(), FakeCassandra()
+    summary = run.run_pipeline(SETTINGS, SNAPSHOT, postgres=postgres, cassandra=cassandra)
+
+    assert summary["status"] == "success" and summary["run_id"] == 7
+    assert summary["snapshots_written"] == 2
+    vehicles, ts = cassandra.saved[0]
+    assert len(vehicles) == 2 and ts == SNAPSHOT
+    recorded, current = postgres.saved[0]
+    assert recorded["status"] == "success" and recorded["snapshots_written"] == 2
+    assert len(current) == 2
+
+
+def test_run_pipeline_cassandra_en_panne_passage_partiel(sources):
+    postgres = FakePostgres()
+    summary = run.run_pipeline(SETTINGS, SNAPSHOT, postgres=postgres,
+                               cassandra=FakeCassandra(error="Cassandra : QUORUM impossible"))
+
+    assert summary["status"] == "partial"
+    assert "QUORUM" in summary["error"]
+    recorded, current = postgres.saved[0]
+    assert recorded["status"] == "partial"       # le journal garde la trace de la panne
+    assert len(current) == 2                     # l'état courant est quand même à jour
+
+
+def test_run_pipeline_postgres_en_panne_passage_echoue(sources):
+    summary = run.run_pipeline(SETTINGS, SNAPSHOT, postgres=FakePostgres(error="PostgreSQL : refus"),
+                               cassandra=FakeCassandra())
+    assert summary["status"] == "failed"
+    assert summary["error"] == "PostgreSQL : refus"
+    assert summary["run_id"] is None
+
+
+def test_run_pipeline_les_deux_pannes_cumulent_les_erreurs(sources):
+    summary = run.run_pipeline(SETTINGS, SNAPSHOT, postgres=FakePostgres(error="PG KO"),
+                               cassandra=FakeCassandra(error="CASS KO"))
+    assert summary["status"] == "failed"
+    assert summary["error"] == "CASS KO; PG KO"
+
+
+def test_run_pipeline_echec_extraction_est_journalise(sources):
+    def boom(*args):
+        raise extract.ExtractionError("API Dott injoignable")
+
+    sources.setattr(extract, "fetch_vehicles", boom)
+    postgres, cassandra = FakePostgres(), FakeCassandra()
+    summary = run.run_pipeline(SETTINGS, SNAPSHOT, postgres=postgres, cassandra=cassandra)
+
+    assert summary["status"] == "failed" and summary["run_id"] == 7
+    recorded, current = postgres.saved[0]
+    assert recorded["error"] == "API Dott injoignable"
+    assert current is None                        # pas de véhicules : état courant conservé
+    assert cassandra.saved == []
+
+
+def test_format_summary_affiche_run_id_et_historique(sources):
+    summary = run.run_pipeline(SETTINGS, SNAPSHOT, postgres=FakePostgres(), cassandra=FakeCassandra())
+    text = run.format_summary(summary)
+    assert "(run_id 7)" in text and "Historique Cassandra : 2 ligne(s)" in text
+
+
+@pytest.mark.parametrize("fails, cassandra_error, expected_code", [
+    (False, None, 0),
+    (True, None, 1),
+    (False, "Cassandra KO", 1),                   # partial -> code 1 : le Job est en échec
+])
+def test_main_code_retour(sources, capsys, fails, cassandra_error, expected_code):
     if fails:
         def boom(*args):
             raise extract.ExtractionError("panne")
         sources.setattr(extract, "fetch_vehicles", boom)
+    cassandra = FakeCassandra(error=cassandra_error)
+    sources.setattr(run, "build_stores", lambda settings: (FakePostgres(), cassandra))
 
     assert run.main() == expected_code
     assert "Passage du" in capsys.readouterr().out
+    assert cassandra.closed                       # connexion fermée même en cas d'échec
+
+
+def test_build_stores_ne_se_connecte_pas():
+    postgres, cassandra = run.build_stores(Settings(cassandra_hosts=("cassandra-0",)))
+    assert cassandra.hosts == ("cassandra-0",)
+    assert cassandra._session is None
 
 
 def test_load_settings_lit_l_environnement(monkeypatch):
     monkeypatch.setenv("WEATHER_LATITUDE", "48.9")
     monkeypatch.setenv("LOG_LEVEL", "debug")
     monkeypatch.setenv("ETL_RETRY_ATTEMPTS", "5")
+    monkeypatch.setenv("CASSANDRA_HOSTS", "cassandra-0.cassandra, cassandra-1.cassandra,")
+    monkeypatch.setenv("CASSANDRA_RF", "3")
+    monkeypatch.setenv("CASSANDRA_WRITE_CONSISTENCY", "quorum")
+    monkeypatch.setenv("POSTGRES_HOST", "postgres")
     settings = load_settings()
     assert settings.weather_latitude == 48.9
     assert settings.log_level == "DEBUG"
     assert settings.retry_attempts == 5
+    assert settings.cassandra_hosts == ("cassandra-0.cassandra", "cassandra-1.cassandra")
+    assert settings.cassandra_rf == 3
+    assert settings.cassandra_write_consistency == "QUORUM"
+    assert settings.postgres_host == "postgres"

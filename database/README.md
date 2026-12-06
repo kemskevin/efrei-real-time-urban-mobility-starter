@@ -1,9 +1,13 @@
 # Stockage des données
 
-Deux technologies sont attendues dans le projet :
-- PostgreSQL : données courantes, référentiels et/ou données relationnelles ;
-- Cassandra : historisation des snapshots et requêtes temporelles adaptées au modèle NoSQL.
+| Fichier | Rôle |
+|---|---|
+| `postgres/schema.sql` | Tables `ingestion_runs` (journal des passages) et `vehicles_current` (état courant) |
+| `cassandra/schema.cql` | Keyspace `mobility` et table `vehicle_snapshots` (historique, partition par heure) |
 
-Vous devez proposer les schémas, expliquer les clés de partition/clustering Cassandra et documenter le mécanisme d'alimentation des deux bases.
+Les deux schémas sont **appliqués par l'ETL** à chaque passage (`IF NOT EXISTS`,
+donc sans effet s'ils existent déjà) : aucune étape d'initialisation manuelle.
 
-Il ne s'agit pas d'une réplication native PostgreSQL-Cassandra : la synchronisation doit être gérée explicitement par le pipeline ou par un mécanisme applicatif.
+Les choix de modélisation (rôle de chaque base, clés de partition et de
+clustering, réplication, cohérence, statut des passages) sont expliqués dans
+[`docs/stockage.md`](../docs/stockage.md).
