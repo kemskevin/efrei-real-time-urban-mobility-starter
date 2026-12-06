@@ -21,19 +21,12 @@ classées par livrable du cahier des charges (§ 7).
 | | `16-api-verification.txt` | Chaque endpoint interrogé sur l'API déployée, cas d'erreur 404 / 422 |
 | **Stockage** | `15-stockage-verification.txt` | CronJob, journal des passages, données dans PostgreSQL et Cassandra, réplicas |
 | **Dashboard métier** | `17-dashboard-verification.txt` | Déploiement, et page exécutée contre l'API réelle : 8 KPI, 7 graphiques, carte, cas « < 20 % » |
+| | `20-dashboard-vue-generale.png` | Bandeau de dernière ingestion, 8 KPI, carte |
+| | `21-dashboard-fiche-vehicule.png` | Fiche d'un véhicule ouverte par clic sur la carte |
+| | `22-dashboard-critiques.png` | Interrupteur « Véhicules critiques (< 20 %) » activé |
+| | `23-dashboard-historique.png` | Évolutions (PostgreSQL) et snapshots (Cassandra) |
 | **Cassandra** | `18-cassandra-tests.txt` | Journal complet des 5 scénarios ONE / QUORUM / ALL (commandes, `nodetool`, erreurs exactes) |
 | **Monitoring** | `19-monitoring-verification.txt` | Cibles Prometheus, règles d'alerte, chaque requête du tableau de bord Grafana, panne Cassandra détectée |
-
-## Captures restant à ajouter
-
-À faire depuis le navigateur du poste (les VM n'ont pas d'interface graphique) :
-
-| Fichier | Capture |
-|---|---|
-| `20-dashboard-vue-generale.png` | Tableau de bord `:30501` : bandeau de dernière ingestion, 8 KPI, carte |
-| `21-dashboard-fiche-vehicule.png` | Carte avec la fiche d'un véhicule ouverte (clic sur un point) |
-| `22-dashboard-critiques.png` | Interrupteur « Véhicules critiques (< 20 %) » activé |
-| `23-dashboard-historique.png` | Onglet Historique : évolutions + snapshots Cassandra |
-| `24-grafana-supervision.png` | Grafana `:30300`, tableau de bord « Supervision Mobility » |
-| `25-grafana-panne-cassandra.png` | Panneau « Nœuds Cassandra prêts » à 2 pendant une panne |
-| `26-prometheus-targets.png` | Prometheus `:30900`, *Status → Targets* : toutes les cibles `UP` |
+| | `24-grafana-supervision.png` | Tableau de bord Grafana « Supervision Mobility » |
+| | `25-grafana-panne-cassandra.png` | Panne d'un nœud : « Nœuds Cassandra prêts » à 2, API et bases toujours OK |
+| | `26-prometheus-targets.png` | Cibles Prometheus toutes `UP`, dont l'API (`mobility/backend`, 2/2) |
