@@ -7,6 +7,9 @@ metadata:
   namespace: mobility
   labels:
     app: backend
+  annotations:
+    # Affiché dans la colonne CHANGE-CAUSE de « kubectl rollout history »
+    kubernetes.io/change-cause: "Jenkins build __IMAGE_TAG__"
 spec:
   replicas: 2
   revisionHistoryLimit: 5            # révisions gardées pour « kubectl rollout undo »
