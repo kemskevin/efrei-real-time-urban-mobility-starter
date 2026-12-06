@@ -101,13 +101,14 @@ def test_snapshots_of_hour_trie_et_ajoute_le_fuseau():
     class FakeCassandra:
         def execute(self, query, params):
             self.query, self.params = query, params
-            return [{"snapshot_ts": datetime(2026, 12, 6, 18, 50)},
-                    {"snapshot_ts": datetime(2026, 12, 6, 18, 45)}]
+            return [{"snapshot_ts": datetime(2026, 12, 6, 18, 50), "avg_battery": 52.679378},
+                    {"snapshot_ts": datetime(2026, 12, 6, 18, 45), "avg_battery": None}]
 
     db = FakeCassandra()
     rows = SnapshotRepository(db).snapshots_of_hour("2026-12-06T18")
     assert [r["snapshot_ts"].minute for r in rows] == [45, 50]
     assert rows[0]["snapshot_ts"].tzinfo == timezone.utc
+    assert rows[1]["avg_battery"] == 52.7 and rows[0]["avg_battery"] is None
     assert db.params == ("2026-12-06T18",) and "WHERE bucket_hour = ?" in db.query
 
 

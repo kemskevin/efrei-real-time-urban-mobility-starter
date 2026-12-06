@@ -191,4 +191,6 @@ class SnapshotRepository:
         # Le pilote renvoie des timestamps sans fuseau : ils sont en UTC
         for row in rows:
             row["snapshot_ts"] = row["snapshot_ts"].replace(tzinfo=timezone.utc)
+            if row.get("avg_battery") is not None:      # float Cassandra -> arrondi à 0,1
+                row["avg_battery"] = round(row["avg_battery"], 1)
         return sorted(rows, key=lambda row: row["snapshot_ts"])
