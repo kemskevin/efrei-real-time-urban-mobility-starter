@@ -157,6 +157,14 @@ kubectl -n mobility exec cassandra-0 -- cqlsh -e \
   "SELECT count(*) FROM mobility.vehicle_snapshots WHERE bucket_hour = '$(date -u +%Y-%m-%dT%H)'"
 ```
 
+### Preuve de fonctionnement
+
+`docs/preuves/15-stockage-verification.txt` : pods et volumes, `nodetool status`
+(3 nœuds `UN`, 100 % des données chacun avec RF=3), log d'un passage déclenché
+par le CronJob, journal `ingestion_runs`, état courant par niveau de batterie,
+nombre de lignes par snapshot lu en `QUORUM`, et `nodetool getendpoints` montrant
+que la partition de l'heure est détenue par les 3 nœuds.
+
 ### Incident rencontré au premier déploiement
 
 **Symptôme** : `postgres-0` et `cassandra-0` jamais prêts, redémarrés en boucle
@@ -193,6 +201,20 @@ incohérent par les redémarrages (base encore vide), a été recréé.
 AppArmor dérivé de celui de containerd, avec une règle de signal acceptant
 l'étiquette empilée, et le référencer (`appArmorProfile: type: Localhost`) au
 lieu de `Unconfined`.
+
+### Incident : `POSTGRES_PORT=tcp://…` au premier passage du CronJob
+
+**Symptôme** : `ValueError: invalid literal for int() with base 10:
+'tcp://10.43.211.213:5432'` au chargement de la configuration.
+
+**Cause** : par défaut, Kubernetes injecte dans chaque pod des variables
+« docker links » pour chaque Service du namespace (`<SERVICE>_PORT`,
+`<SERVICE>_SERVICE_HOST`…). Le Service s'appelant `postgres`, il crée
+`POSTGRES_PORT=tcp://<ip>:5432`, qui écrase notre variable de configuration.
+
+**Correction** : `enableServiceLinks: false` dans le pod du CronJob (la
+découverte se fait par DNS, `postgres` / `cassandra-N.cassandra`) et
+`POSTGRES_PORT: "5432"` explicite.
 
 ### Limites connues
 
