@@ -27,6 +27,9 @@ spec:
             app: etl
         spec:
           restartPolicy: Never
+          # Sinon Kubernetes injecte POSTGRES_PORT=tcp://<ip>:5432 (variables « docker
+          # links » du Service postgres), qui écrase notre configuration POSTGRES_PORT.
+          enableServiceLinks: false
           securityContext:
             runAsNonRoot: true
           containers:
@@ -41,6 +44,8 @@ spec:
                   value: "__IMAGE_TAG__"
                 - name: POSTGRES_HOST
                   value: postgres
+                - name: POSTGRES_PORT
+                  value: "5432"
                 - name: CASSANDRA_HOSTS
                   value: cassandra-0.cassandra,cassandra-1.cassandra,cassandra-2.cassandra
                 - name: CASSANDRA_DC
