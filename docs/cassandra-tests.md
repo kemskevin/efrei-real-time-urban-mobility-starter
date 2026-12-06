@@ -142,9 +142,10 @@ La preuve du mécanisme est la présence de la ligne sur cassandra-2 avant le re
 disponible, mais sans aucune garantie de cohérence. L'application a été conçue
 pour ce cas : l'historique Cassandra est secondaire, l'état courant (PostgreSQL)
 continue d'être servi, et l'incident est tracé.
-Limite relevée : la santé de l'API dit `cassandra: ok` alors que les requêtes
-`LOCAL_QUORUM` échouent. Un contrôle plus fidèle lirait une table du keyspace
-au niveau de cohérence de l'application.
+Limite relevée : la santé de l'API disait `cassandra: ok` alors que les requêtes
+`LOCAL_QUORUM` échouaient. **Corrigé depuis** : le contrôle lit une partition
+du keyspace au niveau `LOCAL_QUORUM`, et l'API passe en `degraded` avec un seul
+nœud (vérifié en direct, voir [`monitoring.md`](monitoring.md) § 6).
 
 ### Scénario 5 — cohérence : lecture après écriture selon le niveau
 

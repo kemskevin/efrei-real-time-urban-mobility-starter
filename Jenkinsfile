@@ -142,7 +142,8 @@ pipeline {
           curl -fsS --retry 10 --retry-delay 3 --retry-all-errors "$APP_URL/api/health" | tee health.json
           grep -q "\\"version\\":\\"$IMAGE_TAG\\"" health.json
           curl -fsS --retry 10 --retry-delay 3 --retry-all-errors "$DASHBOARD_URL/_stcore/health"
-          curl -fsS "$APP_URL/metrics" | grep -q "^http_requests_total"   # métriques Prometheus exposées
+          curl -fsS -o metrics.txt "$APP_URL/metrics"                  # métriques Prometheus exposées
+          grep -q "^http_requests_total" metrics.txt
         '''
         sshagent(credentials: ['k8s-deploy-ssh']) {
           sh 'ssh $DEPLOY_USER@$K8S_HOST "kubectl -n mobility get deploy,statefulset,cronjob,pods,svc -o wide"'

@@ -1,0 +1,16 @@
+# Objets de supervision propres au projet (à appliquer APRÈS la stack) :
+#   kubectl apply -k monitoring/
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - servicemonitor-backend.yaml
+  - alerts.yaml
+configMapGenerator:
+  - name: grafana-dashboard-mobility
+    namespace: monitoring
+    files:
+      - dashboards/mobility-supervision.json
+    options:
+      labels:
+        grafana_dashboard: "1"          # repéré et chargé par le sidecar de Grafana
+      disableNameSuffixHash: true

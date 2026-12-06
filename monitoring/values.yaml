@@ -1,0 +1,70 @@
+# Valeurs du chart kube-prometheus-stack (Prometheus Operator, Prometheus, Grafana,
+# kube-state-metrics, node-exporter). Installation / mise à jour (sur vm-k8s) :
+#
+#   helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+#   helm upgrade --install monitoring prometheus-community/kube-prometheus-stack \
+#     --version 94.5.0 -n monitoring -f monitoring/values.yaml
+#
+# Prérequis : le Secret grafana-admin (voir monitoring/README.md).
+fullnameOverride: monitoring
+alertmanager:
+  enabled: false                    # alertes visibles dans Prometheus / Grafana, pas d'envoi
+# Composants intégrés au binaire K3s : pas de cible séparée à collecter
+kubeControllerManager: { enabled: false }
+kubeScheduler: { enabled: false }
+kubeProxy: { enabled: false }
+kubeEtcd: { enabled: false }
+
+prometheus:
+  service:
+    type: NodePort
+    nodePort: 30900                 # http://<vm-k8s>:30900 (environnement de TP)
+  prometheusSpec:
+    retention: 3d
+    scrapeInterval: 30s
+    # Prendre TOUS les ServiceMonitor / PrometheusRule du cluster, dont les nôtres
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    resources:
+      requests: { cpu: 100m, memory: 400Mi }
+      limits: { memory: 1Gi }
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 5Gi
+
+grafana:
+  admin:
+    existingSecret: grafana-admin   # mot de passe hors Git
+    userKey: admin-user
+    passwordKey: admin-password
+  service:
+    type: NodePort
+    nodePort: 30300                 # http://<vm-k8s>:30300
+  defaultDashboardsTimezone: Europe/Paris
+  # Tableaux de bord chargés depuis des ConfigMaps étiquetées grafana_dashboard=1
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      labelValue: "1"
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 384Mi }
+
+prometheusOperator:
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { memory: 256Mi }
+kube-state-metrics:
+  resources:
+    requests: { cpu: 20m, memory: 64Mi }
+    limits: { memory: 192Mi }
+prometheus-node-exporter:
+  resources:
+    requests: { cpu: 20m, memory: 32Mi }
+    limits: { memory: 96Mi }

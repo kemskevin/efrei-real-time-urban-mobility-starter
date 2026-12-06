@@ -1,0 +1,86 @@
+# Règles d'alerte évaluées par Prometheus (page « Alerts » de Prometheus et Grafana).
+# Alertmanager n'est pas déployé : pas d'envoi de mail/Slack dans ce TP.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: mobility
+  namespace: mobility
+spec:
+  groups:
+    - name: disponibilite
+      rules:
+        - alert: ApiIndisponible
+          expr: sum(kube_deployment_status_replicas_available{namespace="mobility", deployment="backend"}) < 1
+          for: 1m
+          labels: { severity: critical }
+          annotations:
+            summary: "Aucun pod de l'API n'est disponible"
+        - alert: PodNonPret
+          expr: |
+            sum by (pod) (kube_pod_status_ready{namespace="mobility", condition="false"}
+              * on (namespace, pod) group_left () (kube_pod_status_phase{namespace="mobility", phase="Running"} == 1)) > 0
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            summary: "Le pod {{ $labels.pod }} tourne mais n'est pas prêt depuis 5 min"
+        - alert: CassandraNoeudIndisponible
+          expr: kube_statefulset_status_replicas_ready{namespace="mobility", statefulset="cassandra"} < 3
+          for: 1m
+          labels: { severity: warning }
+          annotations:
+            summary: "{{ $value }} nœud(s) Cassandra prêt(s) sur 3 : ALL impossible"
+        - alert: CassandraQuorumPerdu
+          expr: kube_statefulset_status_replicas_ready{namespace="mobility", statefulset="cassandra"} < 2
+          for: 1m
+          labels: { severity: critical }
+          annotations:
+            summary: "Moins de 2 nœuds Cassandra : QUORUM impossible, historique en panne"
+        - alert: BaseInjoignableDepuisApi
+          expr: min by (dependency) (mobility_dependency_up) == 0
+          for: 2m
+          labels: { severity: critical }
+          annotations:
+            summary: "{{ $labels.dependency }} ne répond plus au contrôle de santé de l'API"
+    - name: pipeline
+      rules:
+        - alert: IngestionEnRetard
+          expr: time() - max(mobility_last_success_timestamp_seconds) > 900
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            summary: "Aucun passage réussi du pipeline depuis plus de 15 min"
+        - alert: IngestionDegradee
+          expr: max(mobility_last_ingestion_status{status!="success"}) == 1
+          for: 10m
+          labels: { severity: warning }
+          annotations:
+            summary: "Le dernier passage du pipeline n'est pas « success »"
+    - name: performance
+      rules:
+        - alert: ErreursApi
+          expr: |
+            sum(rate(http_requests_total{namespace="mobility", status="5xx"}[5m]))
+              / sum(rate(http_requests_total{namespace="mobility"}[5m])) > 0.05
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            summary: "Plus de 5 % de réponses 5xx sur l'API"
+        - alert: RedemarragesFrequents
+          expr: increase(kube_pod_container_status_restarts_total{namespace="mobility"}[1h]) > 3
+          labels: { severity: warning }
+          annotations:
+            summary: "{{ $labels.pod }} a redémarré plus de 3 fois en 1 h"
+        - alert: MemoireProcheLimite
+          expr: |
+            max by (pod, container) (container_memory_working_set_bytes{namespace="mobility", container!=""})
+              / max by (pod, container) (kube_pod_container_resource_limits{namespace="mobility", resource="memory"}) > 0.9
+          for: 10m
+          labels: { severity: warning }
+          annotations:
+            summary: "{{ $labels.pod }} utilise plus de 90 % de sa limite mémoire"
+        - alert: NoeudMemoireFaible
+          expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.10
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            summary: "Moins de 10 % de mémoire disponible sur la machine"

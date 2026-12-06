@@ -1,0 +1,113 @@
+# Vérification du monitoring (2026-12-06 20:51 UTC)
+
+$ helm -n monitoring list
+NAME      	NAMESPACE 	REVISION	UPDATED                                	STATUS  	CHART                       	APP VERSION
+monitoring	monitoring	1       	2026-12-06 20:39:44.807807976 +0000 UTC	deployed	kube-prometheus-stack-94.5.0	v0.95.2    
+
+$ kubectl -n monitoring get pods,svc
+NAME                                                 READY   STATUS    RESTARTS   AGE
+pod/monitoring-grafana-56f6d49b74-vh8z6              3/3     Running   0          11m
+pod/monitoring-kube-state-metrics-546f6f4678-z6877   1/1     Running   0          11m
+pod/monitoring-operator-789cfdb565-5m6ft             1/1     Running   0          11m
+pod/monitoring-prometheus-node-exporter-kzx9x        1/1     Running   0          11m
+pod/prometheus-monitoring-prometheus-0               2/2     Running   0          11m
+
+NAME                                          TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)                         AGE
+service/monitoring-grafana                    NodePort    10.43.137.72    <none>        80:30300/TCP                    11m
+service/monitoring-kube-state-metrics         ClusterIP   10.43.249.83    <none>        8080/TCP                        11m
+service/monitoring-operator                   ClusterIP   10.43.153.229   <none>        443/TCP                         11m
+service/monitoring-prometheus                 NodePort    10.43.168.30    <none>        9090:30900/TCP,8080:30335/TCP   11m
+service/monitoring-prometheus-node-exporter   ClusterIP   10.43.6.92      <none>        9100/TCP                        11m
+service/prometheus-operated                   ClusterIP   None            <none>        9090/TCP                        11m
+
+## Cibles collectées par Prometheus (Status > Targets)
+  apiserver                              https://192.168.213.20:6443/metrics                          up
+  backend                                http://10.42.0.105:8000/metrics                              up
+  backend                                http://10.42.0.108:8000/metrics                              up
+  coredns                                http://10.42.0.5:9153/metrics                                up
+  kube-state-metrics                     http://10.42.0.119:8080/metrics                              up
+  kubelet                                https://192.168.213.20:10250/metrics                         up
+  kubelet                                https://192.168.213.20:10250/metrics/cadvisor                up
+  kubelet                                https://192.168.213.20:10250/metrics/probes                  up
+  monitoring-grafana                     http://10.42.0.121:3000/metrics                              up
+  monitoring-operator                    https://10.42.0.120:10250/metrics                            up
+  monitoring-prometheus                  http://10.42.0.123:9090/metrics                              up
+  monitoring-prometheus                  http://10.42.0.123:8080/metrics                              up
+  node-exporter                          http://192.168.213.20:9100/metrics                           up
+
+## Règles d alerte du projet chargées
+   disponibilite : ApiIndisponible, PodNonPret, CassandraNoeudIndisponible, CassandraQuorumPerdu, BaseInjoignableDepuisApi
+   performance : ErreursApi, RedemarragesFrequents, MemoireProcheLimite, NoeudMemoireFaible
+   pipeline : IngestionEnRetard, IngestionDegradee
+
+## Chaque requête du tableau de bord « Supervision Mobility » exécutée sur Prometheus
+   (3 premières valeurs de chaque requête)
+  API : pods prêts                       |                  | 1 serie(s) ['2']
+  Tableau de bord : pods prêts           |                  | 1 serie(s) ['2']
+  Nœuds Cassandra prêts                  |                  | 1 serie(s) ['3']
+  PostgreSQL prêt                        |                  | 1 serie(s) ['1']
+  Bases vues par l'API                   | {{dependency}}   | 2 serie(s) ['1', '1']
+  Pods non prêts                         |                  | 1 serie(s) ['0']
+  Dernière ingestion il y a              |                  | 1 serie(s) ['78.25']
+  Dernier passage réussi                 |                  | 1 serie(s) ['1']
+  Véhicules (dernier passage)            |                  | 1 serie(s) ['5161']
+  Snapshots écrits dans Cassandra        |                  | 1 serie(s) ['5161']
+  Requêtes par seconde (par route)       | {{handler}}      | 9 serie(s) ['0.01481', '0.01481', '0.01481']
+  Requêtes par seconde (par route)       | sondes de santé  | 1 serie(s) ['0.3037']
+  Taux d'erreurs 5xx                     | 5xx              | 1 serie(s) ['0.885']
+  Taux d'erreurs 5xx                     | 4xx              | 1 serie(s) ['0']
+  Latence                                | p50              | 1 serie(s) ['0.006021']
+  Latence                                | p95              | 1 serie(s) ['0.04058']
+  Latence                                | p99              | 1 serie(s) ['0.465']
+  CPU par pod                            | {{pod}}          | 8 serie(s) ['0.005489', '0.004832', '0.03886']
+  Mémoire par pod                        | {{pod}}          | 8 serie(s) ['6.958e+07', '6.602e+07', '9.557e+08']
+  Mémoire utilisée / limite              | {{pod}}          | 8 serie(s) ['0.1728', '0.164', '0.5933']
+  Machine vm-k8s                         | CPU %            | 1 serie(s) ['13.24']
+  Machine vm-k8s                         | Mémoire %        | 1 serie(s) ['57.38']
+  Machine vm-k8s                         | Disque / %       | 1 serie(s) ['50.26']
+  Redémarrages de conteneurs (1 h)       | {{pod}}          | 14 serie(s) ['0', '0', '0']
+  Nœuds Cassandra prêts dans le temps    | prêts            | 1 serie(s) ['3']
+  Nœuds Cassandra prêts dans le temps    | demandés         | 1 serie(s) ['3']
+  Mémoire des nœuds Cassandra            | {{pod}}          | 3 serie(s) ['9.557e+08', '8.275e+08', '8.885e+08']
+  SANS DONNEES : []
+
+## Panne Cassandra observée par la supervision
+== Etat initial
+  [20:43:45 UTC] 3 nœuds demandés
+  Cassandra prêts (kube-state-metrics) :
+    cassandra=3
+  Bases vues par l'API (mobility_dependency_up) :
+    postgres=1, cassandra=1
+  /api/health : {"status":"ok","version":"20-0a54f76","postgres":"ok","cassandra":"ok"}
+  Alertes Cassandra :
+    aucune
+
+== kubectl -n mobility scale statefulset cassandra --replicas=2
+  [20:45:36 UTC] après ~100 s à 2 nœuds
+  Cassandra prêts (kube-state-metrics) :
+    cassandra=2
+  Bases vues par l'API (mobility_dependency_up) :
+    postgres=1, cassandra=1
+  /api/health : {"status":"ok","version":"20-0a54f76","postgres":"ok","cassandra":"ok"}
+  Alertes Cassandra :
+    [('CassandraNoeudIndisponible', 'firing', '20:44:25')]
+
+== kubectl -n mobility scale statefulset cassandra --replicas=1
+  [20:48:11 UTC] après ~140 s à 1 nœud
+  Cassandra prêts (kube-state-metrics) :
+    cassandra=1
+  Bases vues par l'API (mobility_dependency_up) :
+    postgres=1, cassandra=0
+  /api/health : {"status":"degraded","version":"20-0a54f76","postgres":"ok","cassandra":"unavailable"}
+  Alertes Cassandra :
+    [('CassandraNoeudIndisponible', 'firing', '20:44:25'), ('CassandraQuorumPerdu', 'firing', '20:46:25'), ('BaseInjoignableDepuisApi', 'pending', '20:46:25')]
+
+== kubectl -n mobility scale statefulset cassandra --replicas=3
+  [20:50:43 UTC] après retour à 3 nœuds
+  Cassandra prêts (kube-state-metrics) :
+    cassandra=3
+  Bases vues par l'API (mobility_dependency_up) :
+    postgres=1, cassandra=1
+  /api/health : {"status":"ok","version":"20-0a54f76","postgres":"ok","cassandra":"ok"}
+  Alertes Cassandra :
+    aucune

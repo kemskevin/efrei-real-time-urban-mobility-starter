@@ -1,0 +1,17 @@
+# Déclare l'API comme cible de Prometheus (lu par le Prometheus Operator).
+# Prometheus vient lire /metrics sur CHAQUE pod derrière le Service « backend ».
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: backend
+  namespace: mobility
+  labels:
+    app: backend
+spec:
+  selector:
+    matchLabels:
+      app: backend
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
