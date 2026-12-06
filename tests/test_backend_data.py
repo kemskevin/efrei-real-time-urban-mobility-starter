@@ -212,6 +212,9 @@ def test_cassandra_execute_remplace_le_keyspace_et_renvoie_des_dict():
     assert db.consistency == ConsistencyLevel.QUORUM
     db.ping()
     assert len(FakeCluster.instances) == 1 or FakeCluster.instances[-1] is cluster   # session réutilisée
+    # Le ping lit une partition du keyspace (au niveau de cohérence de l'API), pas system.local
+    assert cluster.session.prepared[-1] == ("SELECT snapshot_ts FROM mobility.vehicle_snapshots "
+                                            "WHERE bucket_hour = ? LIMIT 1")
     db.close()
     assert cluster.shut
     db.close()

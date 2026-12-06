@@ -10,6 +10,7 @@ import logging
 import re
 import threading
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from typing import Any, Callable, Iterator, Optional
 
 import psycopg
@@ -132,7 +133,16 @@ class CassandraDatabase:
             raise DatabaseUnavailable(f"Cassandra indisponible ({type(exc).__name__})") from exc
 
     def ping(self) -> None:
-        self.execute("SELECT release_version FROM system.local")
+        """Lecture d'UNE partition du keyspace au niveau de cohérence de l'API.
+
+        Lire system.local ne suffit pas : cette table est locale au nœud et
+        répond même quand il ne reste qu'un réplica sur trois (constaté au
+        scénario 4 des tests Cassandra). Ici, la requête échoue exactement
+        quand les vraies lectures de l'API échoueraient.
+        """
+        hour = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H")
+        self.execute("SELECT snapshot_ts FROM __KEYSPACE__.vehicle_snapshots "
+                     "WHERE bucket_hour = ? LIMIT 1", (hour,))
 
     def close(self) -> None:
         if self._cluster is not None:

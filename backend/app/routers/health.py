@@ -6,6 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 
+from backend.app import metrics
 from backend.app.config import Settings
 from backend.app.database import CassandraDatabase, DatabaseUnavailable, PostgresDatabase
 from backend.app.dependencies import get_cassandra, get_postgres, get_settings
@@ -34,7 +35,7 @@ def readiness(
     Cassandra ne sert qu'à l'historique détaillé : son absence donne
     « degraded » (200) plutôt que de couper toute l'API.
     """
-    checks = {"postgres": _check(postgres), "cassandra": _check(cassandra)}
+    checks = {"postgres": _check("postgres", postgres), "cassandra": _check("cassandra", cassandra)}
     if checks["postgres"] != "ok":
         status, code = "unavailable", 503
     elif checks["cassandra"] != "ok":
@@ -45,9 +46,12 @@ def readiness(
     return JSONResponse(body.model_dump(), status_code=code)
 
 
-def _check(database: PostgresDatabase | CassandraDatabase) -> str:
+def _check(name: str, database: PostgresDatabase | CassandraDatabase) -> str:
+    """Teste une base et publie le résultat pour Prometheus (mobility_dependency_up)."""
     try:
         database.ping()
     except DatabaseUnavailable:
+        metrics.set_dependency(name, False)
         return "unavailable"
+    metrics.set_dependency(name, True)
     return "ok"
