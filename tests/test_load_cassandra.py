@@ -32,13 +32,10 @@ def vehicles_df(n=3):
 
 class FakeSession:
     def __init__(self):
-        self.executed, self.keyspace, self.prepared = [], None, None
+        self.executed, self.prepared = [], None
 
     def execute(self, statement):
         self.executed.append(statement)
-
-    def set_keyspace(self, keyspace):
-        self.keyspace = keyspace
 
     def prepare(self, query):
         self.prepared = query
@@ -134,8 +131,8 @@ def test_save_snapshots_cree_le_schema_et_ecrit_en_parallele(writes):
     assert profile.consistency_level == ConsistencyLevel.QUORUM
     session = cluster.session
     assert any("'dc1': 3" in s for s in session.executed)        # keyspace RF=3
-    assert session.keyspace == "mobility"
-    assert session.prepared == INSERT_SNAPSHOT
+    assert "INSERT INTO mobility.vehicle_snapshots" in session.prepared   # nom complet
+    assert cluster.kwargs["protocol_version"] == 5
     assert len(writes) == 1 and len(writes[0]["rows"]) == 3
     assert writes[0]["raise_on_first_error"] is True
 

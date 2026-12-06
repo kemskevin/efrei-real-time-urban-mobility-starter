@@ -28,15 +28,18 @@ logger = logging.getLogger(__name__)
 SCHEMA_FILE = Path(__file__).resolve().parent.parent / "database" / "cassandra" / "schema.cql"
 IDENTIFIER = re.compile(r"^[A-Za-z]\w{0,47}$")
 CONCURRENCY = 64
+PROTOCOL_VERSION = 5          # Cassandra 4.1 : évite la renégociation à chaque connexion
 
 SNAPSHOT_COLUMNS = (
     "vehicle_id", "vehicle_type", "lat", "lon", "battery_pct", "range_km",
     "is_disabled", "is_reserved", "is_available", "battery_level", "last_reported",
 )
 
-# Le keyspace est choisi à la connexion (session.set_keyspace) : la requête reste littérale.
+# Nom de table complet (keyspace.table), recommandé avec les requêtes préparées.
+# __KEYSPACE__ est remplacé par un identifiant validé (_identifier) ; les valeurs
+# passent uniquement par les marqueurs « ? » de la requête préparée.
 INSERT_SNAPSHOT = """
-INSERT INTO vehicle_snapshots (
+INSERT INTO __KEYSPACE__.vehicle_snapshots (
     bucket_hour, snapshot_ts, vehicle_id, vehicle_type, lat, lon, battery_pct,
     range_km, is_disabled, is_reserved, is_available, battery_level, last_reported
 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -123,6 +126,7 @@ class CassandraLoader:
                 list(self.hosts),
                 port=self.port,
                 execution_profiles={EXEC_PROFILE_DEFAULT: profile},
+                protocol_version=PROTOCOL_VERSION,
                 connect_timeout=10,
             )
             session = self._cluster.connect()
@@ -130,7 +134,6 @@ class CassandraLoader:
                 SCHEMA_FILE.read_text(encoding="utf-8"), self.keyspace, self.dc, self.rf, self.ttl_s
             ):
                 session.execute(statement)
-            session.set_keyspace(self.keyspace)
             self._session = session
         return self._session
 
@@ -141,7 +144,7 @@ class CassandraLoader:
         rows = snapshot_rows(vehicles, snapshot_ts)
         try:
             session = self._connect()
-            prepared = session.prepare(INSERT_SNAPSHOT)
+            prepared = session.prepare(INSERT_SNAPSHOT.replace("__KEYSPACE__", self.keyspace))
             execute_concurrent_with_args(
                 session, prepared, rows, concurrency=CONCURRENCY, raise_on_first_error=True
             )
