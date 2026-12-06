@@ -1,14 +1,12 @@
-# Tests et qualité logicielle
+# Tests
 
-Vous devez développer les éléments suivants :
-- tests unitaires des transformations et règles métier ;
-- tests du backend FastAPI ;
-- tests des composants frontend ;
-- tests des cas d'erreur et des données invalides ;
-- configuration SonarQube.
+219 tests pytest, exécutés **sans base de données ni réseau** (faux clients
+aux frontières du code). Couverture : 100 % sur `backend/`, `data_pipeline/`
+et `frontend/`.
 
-Seuils attendus dans le projet :
-- couverture de code : au moins 80 % ;
-- duplication : strictement inférieure à 3 %.
+```bash
+pytest --cov
+```
 
-Le périmètre analysé et les exclusions doivent être explicités dans la configuration SonarQube. Les seuils doivent être contrôlés par le Quality Gate.
+Inventaire par fichier, stratégie, configuration SonarQube et Quality Gate :
+[`docs/tests-qualite.md`](../docs/tests-qualite.md).

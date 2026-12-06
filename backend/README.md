@@ -1,12 +1,17 @@
-# Backend – FastAPI
+# API FastAPI
 
-Vous devez développer cette partie.
+Swagger : `http://192.168.213.20:30800/docs`. Lancement local :
+`uvicorn backend.app.main:app --reload`.
 
-Le backend devra :
-- exposer une API REST documentée avec OpenAPI/Swagger ;
-- fournir les KPI et les données nécessaires au dashboard ;
-- lire les données depuis les bases de données ;
-- gérer les erreurs et les paramètres de filtrage ;
-- exposer un endpoint de santé (`/api/health`).
+| Fichier | Rôle |
+|---|---|
+| `app/main.py` | Application, cycle de vie (connexions), middleware de métriques, `/metrics` |
+| `app/routers/` | Routes : `health`, `vehicles`, `stats`, `history` |
+| `app/repository.py` | Requêtes SQL / CQL à texte fixe et paramètres liés |
+| `app/database.py` | Pool PostgreSQL, session Cassandra (`LOCAL_QUORUM`) |
+| `app/schemas.py` | Modèles Pydantic des réponses |
+| `app/metrics.py` | Métriques Prometheus (requêtes, latence, état des bases, dernier passage) |
+| `app/config.py`, `app/dependencies.py` | Configuration et injection de dépendances |
 
-Les endpoints précis et les critères d'acceptation seront fournis dans le cahier des charges.
+Endpoints et codes de réponse : [`docs/api.md`](../docs/api.md).
+Métriques : [`docs/monitoring.md`](../docs/monitoring.md).
