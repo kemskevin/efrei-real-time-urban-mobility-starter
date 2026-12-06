@@ -172,7 +172,7 @@ Captures d'écran :
 - `03-jenkins-qg-bloque.png` : build #1 arrêté par le Quality Gate ;
 - `04-jenkins-tests.png` : 65 tests, 0 échec ;
 - `05-sonarqube-overview.png` : Quality Gate « Passed », couverture ≥ 80 % ;
-- `06-sonarqube-qg-conditions.png` : conditions du Quality Gate « Mobility QG » ;
+- `06-sonarqube-qg-conditions.png` : historique du Quality Gate (1 version refusée, 5 validées) ;
 - `07-sonarqube-activity.png` : versions analysées ;
 - `08-dockerhub-tags.png` : tags `<build>-<sha>` et `latest` ;
 - `09-api-health.png` / `10-swagger.png` : API déployée.
